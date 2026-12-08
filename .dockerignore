@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.dev-test-user
+.claude
+.git
+data/users.json
+scripts
+*.log
+.DS_Store

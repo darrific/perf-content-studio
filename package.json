@@ -1,0 +1,35 @@
+{
+  "name": "perf-content-generator",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server/index.js --dev",
+    "build": "tsc -p . && vite build",
+    "start": "NODE_ENV=production node server/index.js",
+    "add-user": "node server/users-cli.js add",
+    "remove-user": "node server/users-cli.js remove",
+    "list-users": "node server/users-cli.js list",
+    "build-stats": "node scripts/build-stats-index.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@imgly/background-removal-node": "^1.4.5",
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

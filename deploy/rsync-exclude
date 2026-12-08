@@ -1,0 +1,12 @@
+# rsync filter for: rsync -avz --exclude-from=deploy/rsync-exclude ./ root@<droplet-ip>:/opt/perf-studio/
+# ("+ " keeps a file; first match wins)
++ .env.example
+- .env
+- .env.*
+- .dev-test-user
+- node_modules/
+- dist/
+- .claude/
+- .DS_Store
+# local accounts stay local; the server has its own (in the perf_studio_state volume)
+- data/users.json

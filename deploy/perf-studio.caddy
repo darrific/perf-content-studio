@@ -1,0 +1,22 @@
+# ── perf. post studio ───────────────────────────────────────────────────────
+# Append to /opt/caddy/Caddyfile.
+studio.iloveperf.com {
+    reverse_proxy perf_studio:8080
+
+    tls {
+        protocols tls1.2 tls1.3
+    }
+
+    # photos are uploaded for background removal (the app caps them at 25 MB)
+    request_body {
+        max_size 30MB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Robots-Tag "noindex, nofollow"
+        -Server
+    }
+
+    encode zstd gzip
+}

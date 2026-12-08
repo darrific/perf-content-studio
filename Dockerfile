@@ -1,9 +1,8 @@
-# perf. post studio: editor + API + background removal in one Node container.
+# perf. post studio: editor + API in one small Node container.
 # HTTPS is handled by the shared Caddy on the Droplet (see DEPLOY.md).
-# Debian slim, not Alpine: the background-removal engine (onnxruntime) needs glibc.
 
 # ── 1. build the editor ───────────────────────────────────────────────────────
-FROM node:20-bookworm-slim AS build
+FROM node:20-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -13,13 +12,13 @@ COPY src ./src
 RUN npm run build
 
 # ── 2. production dependencies only ───────────────────────────────────────────
-FROM node:20-bookworm-slim AS deps
+FROM node:20-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # ── 3. runtime ────────────────────────────────────────────────────────────────
-FROM node:20-bookworm-slim
+FROM node:20-alpine
 ENV NODE_ENV=production PORT=8080 USERS_FILE=/app/state/users.json NOTES_DIR=/app/state/notes
 WORKDIR /app
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules

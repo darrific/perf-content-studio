@@ -1,6 +1,6 @@
 # Deploying perf. post studio (Docker + shared Caddy)
 
-The studio runs as **one container** (`perf_studio`: editor, API, background removal and Claude captions) behind the
+The studio runs as **one container** (`perf_studio`: editor, API and Claude captions) behind the
 shared Caddy on the Droplet, in the same layout as the catalog site:
 
 ```
@@ -24,9 +24,8 @@ No ports are published on the host. Caddy reaches the app as `perf_studio:8080`.
 The address is **https://studio.iloveperf.com**. To use another name, change the first line of
 `deploy/perf-studio.caddy`. Below, replace `<droplet-ip>` with the Droplet's IP address.
 
-**Memory:** background removal keeps about 1 GB in memory, and the container is capped at 1.5 GB. Together with
-the catalog site and Caddy, the Droplet needs **at least 2 GB of RAM**. On a 1 GB Droplet, resize it first
-(DigitalOcean → Droplet → Resize) or add swap.
+**Memory:** the container is small (about 100 MB, capped at 384 MB), so it fits next to the other projects on the
+current Droplet.
 
 ---
 
@@ -90,10 +89,9 @@ chmod 600 .env
 cd /opt/perf-studio
 docker compose -f docker-compose.prod.yml up -d --build
 docker ps --filter name=perf_studio      # wait for "(healthy)", about 30 seconds
-docker logs perf_studio                  # should end with "[cutout] small model ready"
 ```
 
-The first build takes a few minutes. This also creates the `perf_studio_net` network.
+The first build takes a minute or two. This also creates the `perf_studio_net` network.
 
 ### 6. Add the people who may sign in
 
@@ -136,7 +134,7 @@ docker compose logs -f           # watch for "certificate obtained successfully"
 
 Open **https://studio.iloveperf.com** on your phone, sign in, and make a test post:
 
-- add a photo (its background should disappear in a few seconds),
+- add a photo (it should appear in the slides within a second or two),
 - paste a Fragrantica link (the stats should appear),
 - tap *Write caption with Claude*.
 
@@ -197,5 +195,5 @@ docker compose -f docker-compose.prod.yml start
 | Signed out after every deploy | `SESSION_SECRET` isn't set in `.env`. |
 | "Too many attempts" | 8 wrong passwords lock that address for 15 minutes (or restart the container). |
 | Caption: "API key is missing or invalid" | Set `ANTHROPIC_API_KEY` in `.env`, then `docker compose -f docker-compose.prod.yml up -d`. |
-| Background removal very slow, or the container restarts | Memory: `docker stats perf_studio`. The Droplet needs 2 GB+ of RAM (see the top of this page). |
+| The container restarts while photos upload | Memory: `docker stats perf_studio`. Raise `mem_limit` in `docker-compose.prod.yml` (384m by default). |
 | "This perfume isn't in the stats index" | It's newer than the dataset. Fill the stats in by hand, or rebuild the index from a newer dataset. |

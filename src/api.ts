@@ -1,4 +1,4 @@
-import type { CutMode, Stats } from "./types";
+import type { Stats } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public body: any) { super(message); }
@@ -28,13 +28,13 @@ export const api = {
   login: async (username: string, password: string) => (await (await call("/auth/login", json({ username, password }))).json()) as { user: string },
   logout: async () => { await call("/auth/logout", { method: "POST" }); },
   stats: async (link: string) => (await (await call(`/stats?link=${encodeURIComponent(link)}`)).json()) as Stats,
-  cutout: async (file: Blob, mode: CutMode) => {
-    const res = await call(`/cutout?mode=${mode}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
-    return { blob: await res.blob(), how: (res.headers.get("X-Cutout") || "kept") as "existing" | "removed" | "kept" };
+  photo: async (file: Blob) => {
+    const res = await call("/photo", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    return { blob: await res.blob(), transparent: res.headers.get("X-Photo") === "transparent" };
   },
   notes: async () => (await (await call("/notes")).json()) as { notes: string[] },
-  putNote: async (slug: string, file: Blob, mode: CutMode = "auto") => {
-    await call(`/notes/${slug}?mode=${mode}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+  putNote: async (slug: string, file: Blob) => {
+    await call(`/notes/${slug}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
   },
   deleteNote: async (slug: string) => { await call(`/notes/${slug}`, { method: "DELETE" }); },
   caption: async (post: unknown) => (await (await call("/caption", json(post))).json()) as { caption: string },

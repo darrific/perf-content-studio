@@ -27,7 +27,7 @@ services:
       TRUST_PROXY: 1            # one hop: shared_caddy → Secure cookies and real client IPs for the lockout
     volumes:
       - perf_studio_state:/app/state   # accounts (users.json) and note photos (notes/)
-    mem_limit: 1536m            # background removal loads an ~80 MB model and works on full-size photos
+    mem_limit: 384m             # sharp resizes photos in memory
     logging: *logging
     networks:
       - perf_studio_net

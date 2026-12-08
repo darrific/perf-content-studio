@@ -7,7 +7,7 @@ studio.iloveperf.com {
         protocols tls1.2 tls1.3
     }
 
-    # photos are uploaded for background removal (the app caps them at 25 MB)
+    # product photos are uploaded to be resized (the app caps them at 25 MB)
     request_body {
         max_size 30MB
     }

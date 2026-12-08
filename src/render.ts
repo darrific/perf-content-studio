@@ -166,7 +166,17 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
     const w = img.naturalWidth * k, h = img.naturalHeight * k;
     const x = boxX + (boxW - w) / 2, y = boxBottom - h;
     softShadow(ctx, 540, boxBottom + 4, Math.max(220, w * 0.95), 46, 0.22);
-    ctx.drawImage(img, x, y, w, h);
+    if (s.opaque) {
+      // a photo with its own background sits on a rounded card
+      ctx.save();
+      roundRect(ctx, x, y, w, h, 28); ctx.clip();
+      ctx.drawImage(img, x, y, w, h);
+      ctx.restore();
+      ctx.strokeStyle = CREAM; ctx.lineWidth = 4;
+      roundRect(ctx, x, y, w, h, 28); ctx.stroke();
+    } else {
+      ctx.drawImage(img, x, y, w, h);
+    }
   }
 
   // names, inside the bottom of the arch

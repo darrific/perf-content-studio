@@ -37,8 +37,9 @@ export function drawNoteIcon(ctx: Ctx, note: string, cx: number, cy: number, r: 
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
   if (photo) {
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
-    const box = r * 1.7;
-    const k = Math.min(box / photo.naturalWidth, box / photo.naturalHeight);
+    // note photos are prepared as squares (cut-outs with a margin, other photos cropped), so fill the circle
+    const box = r * 2;
+    const k = Math.max(box / photo.naturalWidth, box / photo.naturalHeight);
     const w = photo.naturalWidth * k, h = photo.naturalHeight * k;
     ctx.drawImage(photo, cx - w / 2, cy - h / 2, w, h);
     ctx.restore();

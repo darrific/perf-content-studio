@@ -3,14 +3,14 @@
 //
 //   GET    /api/notes          → { notes: ["bergamot", …] }
 //   GET    /api/notes/:slug    → the PNG
-//   POST   /api/notes/:slug    body: image bytes, ?mode=auto|remove|keep (background removed by default)
+//   POST   /api/notes/:slug    body: image bytes
 //   DELETE /api/notes/:slug
 //
 // NOTES_DIR: where they're kept (default data/notes; in Docker, inside the state volume)
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { cutMode, processImage } from "./cutout.js";
+import { preparePhoto } from "./photos.js";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -39,12 +39,15 @@ export function createNotes(root, env = process.env) {
       const s = valid(req, res); if (!s) return;
       if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "No image received." });
       try {
-        const { png, how } = await processImage(req.body, cutMode(req.query.mode), 800);
-        // square, transparent, centred: it's shown inside a circle
-        const out = await sharp(png).resize(256, 256, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+        const { data, transparent } = await preparePhoto(req.body, 800);
+        // 256² square, shown filling a circle: a cut-out sits inside with a margin, any other photo is cropped to fill
+        const T = { r: 0, g: 0, b: 0, alpha: 0 };
+        const out = transparent
+          ? await sharp(data).resize(200, 200, { fit: "contain", background: T }).extend({ top: 28, bottom: 28, left: 28, right: 28, background: T }).png().toBuffer()
+          : await sharp(data).resize(256, 256, { fit: "cover" }).png().toBuffer();
         fs.writeFileSync(file(s) + ".tmp", out);
         fs.renameSync(file(s) + ".tmp", file(s));
-        res.json({ ok: true, how });
+        res.json({ ok: true, transparent });
       } catch (e) {
         console.error("[notes]", e);
         res.status(422).json({ error: "Couldn't read that image. Try a JPG or PNG." });

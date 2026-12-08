@@ -3,7 +3,7 @@ import { api } from "./api";
 import { loadImage, prepare, renderSlide, toBlob } from "./render";
 import { captionStats, emptyStats, hasStats, longevityLabel, sillageLabel, SEASONS } from "./stats";
 import { drawNoteIcon, noteSlug } from "./notes";
-import type { CutMode, Perfume, SetInfo, Shot, Slide, Stats } from "./types";
+import type { Perfume, SetInfo, Shot, Slide, Stats } from "./types";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const newPerfume = (): Perfume => ({ key: uid(), name: "", brand: "", link: "", price: "", photos: [], stats: null, statsState: "idle" });
@@ -41,15 +41,15 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
   noteRef.current = { has: noteHas, v: noteV };
 
   // ---------------------------------------------------------------- photos
-  const process = useCallback(async (shot: Shot, mode: CutMode) => {
+  const process = useCallback(async (shot: Shot) => {
     setPost((p) => mapShots(p, (s) => (s.id === shot.id ? { ...s, status: "working", error: undefined } : s)));
     try {
-      const { blob, how } = await api.cutout(shot.file, mode);
+      const { blob, transparent } = await api.photo(shot.file);
       const url = URL.createObjectURL(blob);
       setPost((p) => mapShots(p, (s) => {
         if (s.id !== shot.id) return s;
         if (s.cut) URL.revokeObjectURL(s.cut);
-        return { ...s, cut: url, how, status: "done" };
+        return { ...s, cut: url, transparent, status: "done" };
       }));
     } catch (e: any) {
       setPost((p) => mapShots(p, (s) => (s.id === shot.id ? { ...s, status: "error", error: e.message } : s)));
@@ -60,7 +60,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
     const shots = [...(files || [])].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name))
       .map((file) => ({ id: uid(), file, preview: URL.createObjectURL(file), status: "working" as const }));
     // run after state has the shots
-    setTimeout(() => shots.forEach((s) => process(s, "auto")), 0);
+    setTimeout(() => shots.forEach((s) => process(s)), 0);
     return shots;
   };
 
@@ -104,7 +104,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
     const out: { slide: Slide; name: string }[] = [];
     const perfumeSlides = async (x: Perfume, price: string | undefined, tag?: string) => {
       const [first, ...rest] = x.photos;
-      out.push({ name: x.name, slide: { kind: "hero", key: `${x.key}-hero`, image: await img(first), title: x.name || "Untitled", brand: x.brand, price: price ? fmtPrice(price) : undefined, tag } });
+      out.push({ name: x.name, slide: { kind: "hero", key: `${x.key}-hero`, image: await img(first), opaque: first?.transparent === false, title: x.name || "Untitled", brand: x.brand, price: price ? fmtPrice(price) : undefined, tag } });
       if (hasStats(x.stats)) {
         const { has, v } = noteRef.current;
         const n = x.stats.notes;
@@ -114,7 +114,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
         }));
         out.push({ name: `${x.name}-notes`, slide: { kind: "stats", key: `${x.key}-stats`, title: x.name || "Untitled", brand: x.brand, stats: x.stats, noteImages } });
       }
-      for (const s of rest) out.push({ name: x.name, slide: { kind: "hero", key: `${x.key}-${s.id}`, image: await img(s), title: x.name || "Untitled", brand: x.brand, tag } });
+      for (const s of rest) out.push({ name: x.name, slide: { kind: "hero", key: `${x.key}-${s.id}`, image: await img(s), opaque: s.transparent === false, title: x.name || "Untitled", brand: x.brand, tag } });
     };
     if (p.kind === "single") {
       await perfumeSlides(p.single, p.single.price);
@@ -122,8 +122,8 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
       const items = p.set.items.filter((i) => i.name || i.photos.length);
       const [first, ...rest] = p.set.photos;
       const names = items.map((i) => i.name).filter(Boolean);
-      out.push({ name: p.set.name, slide: { kind: "hero", key: "set-hero", image: await img(first), title: p.set.name || "The Set", brand: names.length ? `The set · ${names.length} fragrance${names.length === 1 ? "" : "s"}` : "The set", price: p.set.price ? fmtPrice(p.set.price) : undefined, lines: names } });
-      for (const s of rest) out.push({ name: p.set.name, slide: { kind: "hero", key: `set-${s.id}`, image: await img(s), title: p.set.name || "The Set", brand: "The set" } });
+      out.push({ name: p.set.name, slide: { kind: "hero", key: "set-hero", image: await img(first), opaque: first?.transparent === false, title: p.set.name || "The Set", brand: names.length ? `The set · ${names.length} fragrance${names.length === 1 ? "" : "s"}` : "The set", price: p.set.price ? fmtPrice(p.set.price) : undefined, lines: names } });
+      for (const s of rest) out.push({ name: p.set.name, slide: { kind: "hero", key: `set-${s.id}`, image: await img(s), opaque: s.transparent === false, title: p.set.name || "The Set", brand: "The set" } });
       for (const [i, x] of items.entries()) await perfumeSlides(x, undefined, `${i + 1} of ${items.length} · ${p.set.name || "the set"}`);
     }
     return out;
@@ -213,7 +213,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
 
         {post.kind === "single" ? (
           <section className="card">
-            <PerfumeFields p={post.single} withPrice onChange={setSingle} onFetch={(l) => fetchStats(post.single.key, l)} addFiles={addFiles} reprocess={process} />
+            <PerfumeFields p={post.single} withPrice onChange={setSingle} onFetch={(l) => fetchStats(post.single.key, l)} addFiles={addFiles} />
           </section>
         ) : (
           <>
@@ -221,7 +221,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
               <h2>The set</h2>
               <label>Set name<input value={post.set.name} onChange={(e) => setSetInfo({ name: e.target.value })} placeholder="e.g. Sauvage Gift Set" /></label>
               <label><span>Price <span className="opt">optional</span></span><input value={post.set.price} onChange={(e) => setSetInfo({ price: e.target.value })} inputMode="decimal" placeholder="e.g. 850 or TT$850" /></label>
-              <Photos label="Photo of the opened set" photos={post.set.photos} onChange={(photos) => setSetInfo({ photos })} addFiles={addFiles} reprocess={process} />
+              <Photos label="Photo of the opened set" photos={post.set.photos} onChange={(photos) => setSetInfo({ photos })} addFiles={addFiles} />
             </section>
             {post.set.items.map((it, i) => (
               <section className="card" key={it.key}>
@@ -231,7 +231,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
                     <button className="link danger" onClick={() => setSetInfo({ items: post.set.items.filter((x) => x.key !== it.key) })}>Remove</button>
                   )}
                 </div>
-                <PerfumeFields p={it} onChange={(patch) => setItem(it.key, patch)} onFetch={(l) => fetchStats(it.key, l)} addFiles={addFiles} reprocess={process} />
+                <PerfumeFields p={it} onChange={(patch) => setItem(it.key, patch)} onFetch={(l) => fetchStats(it.key, l)} addFiles={addFiles} />
               </section>
             ))}
             <button className="btn ghost wide" onClick={() => setSetInfo({ items: [...post.set.items, newPerfume()] })}>+ Add a fragrance to the set</button>
@@ -290,12 +290,11 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
 }
 
 // ------------------------------------------------------------------ perfume fields
-function PerfumeFields({ p, withPrice, onChange, onFetch, addFiles, reprocess }: {
+function PerfumeFields({ p, withPrice, onChange, onFetch, addFiles }: {
   p: Perfume; withPrice?: boolean;
   onChange: (patch: Partial<Perfume>) => void;
   onFetch: (link: string) => void;
   addFiles: (f: FileList | null) => Shot[];
-  reprocess: (s: Shot, m: CutMode) => void;
 }) {
   return (
     <>
@@ -309,16 +308,16 @@ function PerfumeFields({ p, withPrice, onChange, onFetch, addFiles, reprocess }:
         </div>
       </label>
       {withPrice && <label><span>Price <span className="opt">optional</span></span><input value={p.price} onChange={(e) => onChange({ price: e.target.value })} inputMode="decimal" placeholder="e.g. 450 or TT$450" /></label>}
-      <Photos label="Product photos (first one is the main photo)" photos={p.photos} onChange={(photos) => onChange({ photos })} addFiles={addFiles} reprocess={reprocess} />
+      <Photos label="Product photos (first one is the main photo; cut-out PNGs look best)" photos={p.photos} onChange={(photos) => onChange({ photos })} addFiles={addFiles} />
       <StatsBox p={p} onChange={(stats) => onChange({ stats })} />
     </>
   );
 }
 
 // ------------------------------------------------------------------ photos
-function Photos({ label, photos, onChange, addFiles, reprocess }: {
+function Photos({ label, photos, onChange, addFiles }: {
   label: string; photos: Shot[]; onChange: (p: Shot[]) => void;
-  addFiles: (f: FileList | null) => Shot[]; reprocess: (s: Shot, m: CutMode) => void;
+  addFiles: (f: FileList | null) => Shot[];
 }) {
   const input = useRef<HTMLInputElement>(null);
   const move = (i: number, d: number) => {
@@ -332,13 +331,10 @@ function Photos({ label, photos, onChange, addFiles, reprocess }: {
           <div key={s.id} className={`thumb ${s.status}`}>
             <div className="thumb-img"><img src={s.cut || s.preview} alt="" />{i === 0 && <span className="main-tag">Main</span>}</div>
             <div className="thumb-state">
-              {s.status === "working" ? "Cutting out…" : s.status === "error" ? <span className="err">{s.error}</span>
-                : s.how === "removed" ? "Background removed" : s.how === "existing" ? "Already cut out" : "Original background"}
+              {s.status === "working" ? "Preparing…" : s.status === "error" ? <span className="err">{s.error}</span>
+                : s.transparent ? "Cut-out ✓" : "Shown on a card"}
             </div>
             <div className="thumb-actions">
-              {s.status !== "working" && (s.how === "removed" || s.how === "existing"
-                ? <button onClick={() => reprocess(s, "keep")}>Keep background</button>
-                : <button onClick={() => reprocess(s, "remove")}>Remove background</button>)}
               {i > 0 && <button onClick={() => move(i, -1)} aria-label="Move earlier">←</button>}
               {i < photos.length - 1 && <button onClick={() => move(i, 1)} aria-label="Move later">→</button>}
               <button className="danger" onClick={() => { URL.revokeObjectURL(s.preview); onChange(photos.filter((x) => x.id !== s.id)); }} aria-label="Remove photo">✕</button>

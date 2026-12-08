@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAuth } from "./auth.js";
 import { createStats } from "./stats.js";
-import { cutout, warmUp } from "./cutout.js";
+import { photo } from "./photos.js";
 import { caption } from "./caption.js";
 import { createNotes } from "./notes.js";
 
@@ -38,7 +38,7 @@ api.post("/auth/logout", auth.logout);
 api.get("/auth/me", auth.me);
 api.use(auth.require);
 api.get("/stats", createStats(root));
-api.post("/cutout", express.raw({ type: () => true, limit: "25mb" }), cutout);
+api.post("/photo", express.raw({ type: () => true, limit: "25mb" }), photo);
 api.post("/caption", express.json({ limit: "64kb" }), caption);
 const notes = createNotes(root);
 api.get("/notes", notes.list);
@@ -60,7 +60,4 @@ if (dev) {
 }
 
 const port = Number(process.env.PORT) || (dev ? 5180 : 8080);
-app.listen(port, () => {
-  console.log(`perf. studio → http://localhost:${port}`);
-  warmUp();
-});
+app.listen(port, () => console.log(`perf. studio → http://localhost:${port}`));

@@ -7,13 +7,13 @@ Only people with an account can sign in.
   then one slide per extra photo.
 - **Perfume set:** a set name, a photo of the opened set and an optional price, then any number of fragrances (each with its own
   name, photos and link). Slides: the opened set with the price, then each fragrance's photo and stats slides, without a price.
-- **Backgrounds** are removed on the server when a photo is added. Photos that already have a transparent background are kept as
-  they are. Each photo has a *Keep background* / *Remove background* switch.
+- **Photos** are rotated the right way up and resized when added. Cut-out PNGs (transparent background) look best: they're
+  trimmed to the product and placed straight into the arch. Photos with a background are shown on a rounded card instead.
 - **Stats** (accords, notes pyramid, longevity, projection, seasons, day/night) are drawn in perf.'s own design and words. No
   Fragrantica name, logo, icons, photos or text appear on the slides. Every stat can be checked and edited before posting.
 - **Note images:** every note on the stats slide gets a perf.-styled line icon for its family (citrus, floral, woody,
   spicy, gourmand, fruity, green, aquatic, amber, musk, leather and smoke). In *Check / edit stats → Note images*, upload a
-  photo for any note (its background is removed automatically). That photo then replaces the icon on every future post.
+  photo for any note. That photo then replaces the icon on every future post.
 - **Captions** come from Claude (`claude-opus-5-5`) and can be edited and copied.
 - **Exporting:** on a phone, *Share / save* opens the share sheet with every slide (*Save images* puts them in Photos). On a
   computer, *Download* saves the PNGs.
@@ -57,13 +57,11 @@ Without a path, it reads `../perf-web-v2/data/kaggle/perfumes.jsonl`. Perfumes r
 it. For those, the app fills in the name and brand from the link and opens the stats editor so they can be typed in. Re-run
 `build-stats` with a newer copy of the dataset to pick up new releases.
 
-## Background removal
+## Photos
 
-Background removal uses `@imgly/background-removal-node`. Its model ships inside the package and runs on this server, so photos
-aren't sent to anyone else. The server uses the *small* model (about 2.5 s a photo, about 1 GB of RAM) and loads it at startup.
-`CUTOUT_MODEL=medium` gives slightly cleaner edges, but it was far too slow and memory-hungry for a small server in testing. The library is
-**AGPL-3.0** licensed, which is fine for an internal tool. If you ever offer this app to people outside the business, you must
-also offer them its source code, or switch to a different background remover.
+The app doesn't remove backgrounds. For the cleanest slides, cut the bottle out first (for example with iPhone Photos:
+press and hold the product → *Copy* or *Share* → save it as an image), then add that PNG. Photos with a background still
+work: they're shown on a rounded card inside the arch.
 
 ## Files
 
@@ -73,7 +71,7 @@ also offer them its source code, or switch to a different background remover.
 | `src/Studio.tsx` | The editor screen |
 | `server/auth.js`, `server/users-cli.js` | Sign-in and accounts |
 | `server/stats.js`, `scripts/build-stats-index.js` | Stats lookup and index builder |
-| `server/cutout.js` | Background removal |
+| `server/photos.js` | Photo preparation (rotate, resize, keep transparency) |
 | `server/caption.js` | Claude caption prompt and call |
 | `src/notes.ts`, `server/notes.js` | Note icons (by family) and uploaded note photos |
 | `Dockerfile`, `docker-compose.prod.yml`, `deploy/` | Production setup (see DEPLOY.md) |

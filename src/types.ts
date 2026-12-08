@@ -1,12 +1,10 @@
-export type CutMode = "auto" | "remove" | "keep";
-
 export interface Shot {
   id: string;
   file: File;
   preview: string;          // object URL of the original
-  cut?: string;             // object URL of the processed PNG
+  cut?: string;             // object URL of the prepared photo (rotated, resized, trimmed)
   status: "working" | "done" | "error";
-  how?: "existing" | "removed" | "kept";
+  transparent?: boolean;    // a cut-out with a transparent background
   error?: string;
 }
 
@@ -47,5 +45,5 @@ export interface SetInfo {
 }
 
 export type Slide =
-  | { kind: "hero"; key: string; image?: HTMLImageElement; title: string; brand: string; price?: string; lines?: string[]; tag?: string }
+  | { kind: "hero"; key: string; image?: HTMLImageElement; opaque?: boolean; title: string; brand: string; price?: string; lines?: string[]; tag?: string }
   | { kind: "stats"; key: string; title: string; brand: string; stats: Stats; noteImages?: Record<string, HTMLImageElement> };

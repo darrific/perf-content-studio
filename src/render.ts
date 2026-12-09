@@ -413,12 +413,19 @@ function drawCombo(ctx: Ctx, s: Extract<Slide, { kind: "combo" }>) {
   header(ctx, s.brand, s.title, top, SIZE - M * 2 - 170, 64);
 
   // left: the product in an arch
-  const ax = M, aw = 352, ay = 262;
+  // the arch hugs the product: a wide, short bottle gets a shorter arch instead of empty white space above it
+  const ax = M, aw = 352, pad = 24, boxBottom = 1000, tallest = 262;
+  let ay = tallest;
+  if (s.image) {
+    const k = Math.min((aw - pad * 2) / s.image.naturalWidth, (boxBottom - tallest - 96) / s.image.naturalHeight);
+    const imgTop = boxBottom - s.image.naturalHeight * k;
+    ay = Math.max(tallest, Math.min(560, imgTop - 118));
+  }
   ctx.fillStyle = CREAM;
   archPath(ctx, ax - 12, ay - 12, aw + 24, SIZE - ay + 12); ctx.fill();
   ctx.fillStyle = WHITE;
   archPath(ctx, ax, ay, aw, SIZE - ay); ctx.fill();
-  if (s.image) productImage(ctx, s.image, s.opaque, ax + 28, aw - 56, ay + 96, 1000);
+  if (s.image) productImage(ctx, s.image, s.opaque, ax + pad, aw - pad * 2, Math.min(ay + 96, boxBottom - 100), boxBottom);
 
   // right: the stats
   const rx = ax + aw + 48, rw = SIZE - M - rx;

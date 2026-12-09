@@ -1,15 +1,19 @@
+/** cutout: transparent background · white: plain white background · photo: anything else (shown on a card) */
+export type PhotoKind = "cutout" | "white" | "photo";
+
 export interface Shot {
   id: string;
   file: File;
   preview: string;          // object URL of the original
   cut?: string;             // object URL of the prepared photo (rotated, resized, trimmed)
   status: "working" | "done" | "error";
-  transparent?: boolean;    // a cut-out with a transparent background
+  kind?: PhotoKind;
   error?: string;
 }
 
 /** Fragrance facts (from the stats index or typed in by hand). */
 export interface Stats {
+  id?: number;              // Fragrantica id
   name?: string;
   brand?: string;
   year?: number | null;
@@ -42,8 +46,10 @@ export interface SetInfo {
   price: string;
   photos: Shot[];
   items: Perfume[];
+  layout: "split" | "combined"; // per fragrance: photo slide + stats slide, or one combined slide
 }
 
 export type Slide =
   | { kind: "hero"; key: string; image?: HTMLImageElement; opaque?: boolean; title: string; brand: string; price?: string; lines?: string[]; tag?: string }
-  | { kind: "stats"; key: string; title: string; brand: string; stats: Stats; noteImages?: Record<string, HTMLImageElement> };
+  | { kind: "stats"; key: string; title: string; brand: string; stats: Stats; noteImages?: Record<string, HTMLImageElement> }
+  | { kind: "combo"; key: string; image?: HTMLImageElement; opaque?: boolean; title: string; brand: string; tag?: string; stats: Stats; noteImages?: Record<string, HTMLImageElement> };

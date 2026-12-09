@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAuth } from "./auth.js";
 import { createStats } from "./stats.js";
-import { photo } from "./photos.js";
+import { fragranticaPhoto, photo } from "./photos.js";
 import { caption } from "./caption.js";
 import { createNotes } from "./notes.js";
 
@@ -39,6 +39,7 @@ api.get("/auth/me", auth.me);
 api.use(auth.require);
 api.get("/stats", createStats(root));
 api.post("/photo", express.raw({ type: () => true, limit: "25mb" }), photo);
+api.get("/fragrantica-photo/:id", fragranticaPhoto);
 api.post("/caption", express.json({ limit: "64kb" }), caption);
 const notes = createNotes(root);
 api.get("/notes", notes.list);

@@ -127,6 +127,30 @@ function mix(a: string, b: string, t: number) {
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",")})`;
 }
 
+// ------------------------------------------------------------------ layout
+// Instagram's profile grid shows posts as 3:4, cropping a square to its middle 810 px. Everything that matters on
+// the first slide stays inside SAFE_L…SAFE_R so the logo and price survive the crop.
+const SAFE_L = 165, SAFE_R = 915;
+const M = 108; // side margin on the inside slides
+
+function productImage(ctx: Ctx, img: HTMLImageElement, opaque: boolean | undefined, boxX: number, boxW: number, boxTop: number, boxBottom: number) {
+  const k = Math.min(boxW / img.naturalWidth, (boxBottom - boxTop) / img.naturalHeight);
+  const w = img.naturalWidth * k, h = img.naturalHeight * k;
+  const x = boxX + (boxW - w) / 2, y = boxBottom - h;
+  softShadow(ctx, boxX + boxW / 2, boxBottom + 4, Math.max(boxW * 0.4, w * 0.95), 46, 0.22);
+  if (opaque) {
+    // a photo with its own (non-white) background sits on a rounded card
+    ctx.save();
+    roundRect(ctx, x, y, w, h, 28); ctx.clip();
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+    ctx.strokeStyle = CREAM; ctx.lineWidth = 4;
+    roundRect(ctx, x, y, w, h, 28); ctx.stroke();
+  } else {
+    ctx.drawImage(img, x, y, w, h);
+  }
+}
+
 // ------------------------------------------------------------------ hero / photo slide
 function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   // red ground with a soft glow behind the arch
@@ -136,59 +160,44 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, SIZE, SIZE);
 
-  // echo arches
+  // the arch: cream ring, white inside (with faint echoes)
+  const ax = 200, ay = 236, aw = 680, ah = SIZE - 236;
   ctx.strokeStyle = "rgba(240,231,204,0.10)";
   ctx.lineWidth = 2;
-  for (const d of [70, 140]) { archPath(ctx, 170 - d, 210 - d, 740 + d * 2, 870 + d * 2); ctx.stroke(); }
-
-  // the arch: cream ring, white inside
-  const ax = 170, ay = 210, aw = 740, ah = 870;
+  for (const d of [66, 132]) { archPath(ctx, ax - d, ay - d, aw + d * 2, ah + d * 2); ctx.stroke(); }
   ctx.fillStyle = CREAM;
   archPath(ctx, ax - 18, ay - 18, aw + 36, ah + 36); ctx.fill();
   ctx.fillStyle = WHITE;
   archPath(ctx, ax, ay, aw, ah); ctx.fill();
 
-  drawLogo(ctx, CREAM, 72, 62, 66);
-  if (s.tag) {
-    ctx.font = `800 20px ${SANS}`;
+  drawLogo(ctx, CREAM, SAFE_L, 70, 64);
+  if (s.tag && !s.price) {
+    ctx.font = `800 18px ${SANS}`;
     ctx.fillStyle = CREAM;
     ctx.textBaseline = "middle";
-    spaced(ctx, s.tag.toUpperCase(), 1008, 96, 3.5, "right");
+    const t = s.tag.toUpperCase();
+    while (ctx.measureText(t).width + t.length * 3.2 > SAFE_R - SAFE_L - 190 && parseFloat(ctx.font.split(" ")[1]) > 12) {
+      ctx.font = `800 ${parseFloat(ctx.font.split(" ")[1]) - 1}px ${SANS}`;
+    }
+    spaced(ctx, t, SAFE_R, 104, 3.2, "right");
     ctx.textBaseline = "alphabetic";
   }
 
   // product
   const lines = s.lines?.filter(Boolean) ?? [];
-  const boxX = 250, boxW = 580, boxTop = 300, boxBottom = lines.length ? 812 : 842;
-  if (s.image) {
-    const img = s.image;
-    const k = Math.min(boxW / img.naturalWidth, (boxBottom - boxTop) / img.naturalHeight);
-    const w = img.naturalWidth * k, h = img.naturalHeight * k;
-    const x = boxX + (boxW - w) / 2, y = boxBottom - h;
-    softShadow(ctx, 540, boxBottom + 4, Math.max(220, w * 0.95), 46, 0.22);
-    if (s.opaque) {
-      // a photo with its own background sits on a rounded card
-      ctx.save();
-      roundRect(ctx, x, y, w, h, 28); ctx.clip();
-      ctx.drawImage(img, x, y, w, h);
-      ctx.restore();
-      ctx.strokeStyle = CREAM; ctx.lineWidth = 4;
-      roundRect(ctx, x, y, w, h, 28); ctx.stroke();
-    } else {
-      ctx.drawImage(img, x, y, w, h);
-    }
-  }
+  const boxBottom = lines.length ? 812 : 842;
+  if (s.image) productImage(ctx, s.image, s.opaque, 252, 576, s.price ? 340 : 320, boxBottom);
 
   // names, inside the bottom of the arch
   ctx.textAlign = "center";
   let y = boxBottom + 58;
   if (s.brand) {
-    ctx.font = `700 21px ${SANS}`;
+    fit(ctx, s.brand.toUpperCase(), (px) => `700 ${px}px ${SANS}`, 21, 520, 14);
     ctx.fillStyle = MUTED;
     spaced(ctx, s.brand.toUpperCase(), 540, y, 4.5, "center");
     y += 18;
   }
-  const t = titleLines(ctx, s.title || " ", (px) => `${px}px ${DISPLAY}`, 70, 640);
+  const t = titleLines(ctx, s.title || " ", (px) => `${px}px ${DISPLAY}`, 68, 600);
   const lh = t.px * 1.02;
   if (t.lines.length === 2) y -= 4;
   ctx.fillStyle = RED;
@@ -196,33 +205,33 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   y += t.px * 0.86 + (t.lines.length - 1) * lh;
   if (lines.length) {
     const text = lines.join("  ·  ");
-    fit(ctx, text, (px) => `600 ${px}px ${SANS}`, 22, 640, 14);
+    fit(ctx, text, (px) => `600 ${px}px ${SANS}`, 22, 600, 13);
     ctx.fillStyle = INK2;
     ctx.fillText(text, 540, Math.min(y + 40, 1058));
   }
   ctx.textAlign = "left";
 
-  // price badge on the arch's shoulder
+  // price badge on the arch's shoulder, inside the grid's safe area
   if (s.price) {
-    const cx = 880, cy = 318, r = 108;
+    const r = 136, cx = SAFE_R - r - 12, cy = 302;
     ctx.fillStyle = RED_DEEP;
     ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = CREAM;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = RED; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy, r - 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = RED; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(cx, cy, r - 14, 0, Math.PI * 2); ctx.stroke();
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = RED;
-    const px = fit(ctx, s.price, (p) => `800 ${p}px ${SANS}`, 52, 168, 18);
-    ctx.fillText(s.price, cx, cy + 6);
-    ctx.font = `800 15px ${SANS}`;
+    const px = fit(ctx, s.price, (p) => `800 ${p}px ${SANS}`, 74, 212, 22);
+    ctx.fillText(s.price, cx, cy + 10);
+    ctx.font = `800 19px ${SANS}`;
     ctx.fillStyle = INK2;
-    spaced(ctx, "PRICE", cx, cy - px / 2 - 14, 3, "center");
+    spaced(ctx, "PRICE", cx, cy - px / 2 - 16, 3.6, "center");
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   }
 }
 
-// ------------------------------------------------------------------ stats slide
+// ------------------------------------------------------------------ shared stat blocks
 function label(ctx: Ctx, text: string, x: number, y: number) {
   ctx.font = `800 17px ${SANS}`;
   ctx.fillStyle = RED;
@@ -254,19 +263,50 @@ function meter(ctx: Ctx, x: number, y: number, w: number, name: string, value: n
   }
 }
 
-function chips(ctx: Ctx, x: number, y: number, w: number, items: { text: string; on: boolean }[]) {
-  const gap = 10, cw = (w - gap * (items.length - 1)) / items.length, h = 52;
+function chips(ctx: Ctx, x: number, y: number, w: number, items: { text: string; on: boolean }[], h = 52, font = 20) {
+  const gap = 10, cw = (w - gap * (items.length - 1)) / items.length;
   items.forEach((it, i) => {
     const cx = x + i * (cw + gap);
     ctx.fillStyle = it.on ? RED : WHITE;
-    roundRect(ctx, cx, y, cw, h, 26); ctx.fill();
-    ctx.font = `700 20px ${SANS}`;
+    roundRect(ctx, cx, y, cw, h, h / 2); ctx.fill();
     ctx.fillStyle = it.on ? WHITE : MUTED;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    fit(ctx, it.text, (p) => `700 ${p}px ${SANS}`, font, cw - 12, 11);
     ctx.fillText(it.text, cx + cw / 2, y + h / 2 + 1);
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   });
 }
+
+function seasonChips(st: Stats) {
+  const seasons = st.seasons;
+  const smax = seasons ? Math.max(...SEASONS.map(([k]) => seasons[k] || 0)) : 0;
+  return SEASONS.map(([k, l]) => ({ text: l, on: !!seasons && smax > 0 && (seasons[k] || 0) >= smax * 0.75 }));
+}
+
+function accordBars(ctx: Ctx, accords: [string, number][], x: number, y: number, w: number, count: number, h: number, gap: number) {
+  const acc = accords.slice(0, count);
+  const max = Math.max(1, ...acc.map((a) => a[1]));
+  acc.forEach(([name, v], i) => {
+    const by = y + i * (h + gap);
+    ctx.fillStyle = WHITE;
+    roundRect(ctx, x, by, w, h, h / 2); ctx.fill();
+    const fw = Math.max(h, (w * v) / max);
+    const t = (i / Math.max(1, acc.length - 1)) * 0.55;
+    ctx.fillStyle = mix(RED, "#e7b8b2", t);
+    roundRect(ctx, x, by, fw, h, h / 2); ctx.fill();
+    ctx.font = `700 ${Math.round(h * 0.46)}px ${SANS}`;
+    const text = name.replace(/\b\w/g, (c) => c.toUpperCase());
+    const tw = ctx.measureText(text).width;
+    const inside = fw > tw + 44;
+    ctx.fillStyle = inside ? (t < 0.38 ? WHITE : INK) : INK;
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, inside ? x + 22 : x + fw + 14, by + h / 2 + 1);
+    ctx.textBaseline = "alphabetic";
+  });
+  if (!acc.length) { ctx.font = `600 20px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText("—", x, y + 30); }
+}
+
+const tidy = (n: string) => n.replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
 
 function noteCard(ctx: Ctx, x: number, y: number, w: number, h: number, title: string, notes: string[], photos: Record<string, HTMLImageElement> = {}) {
   ctx.fillStyle = CREAM;
@@ -276,102 +316,142 @@ function noteCard(ctx: Ctx, x: number, y: number, w: number, h: number, title: s
   const cx = x + w / 2;
   ctx.font = `800 17px ${SANS}`;
   ctx.fillStyle = RED;
-  spaced(ctx, title.toUpperCase(), cx, y + 92, 3.6, "center");
-  ctx.beginPath(); ctx.arc(cx, y + 110, 3, 0, Math.PI * 2); ctx.fill();
+  spaced(ctx, title.toUpperCase(), cx, y + 88, 3.6, "center");
+  ctx.beginPath(); ctx.arc(cx, y + 106, 3, 0, Math.PI * 2); ctx.fill();
   const shown = notes.slice(0, 5);
   const more = notes.length - shown.length;
   // one row per note: icon (or the team's photo) + name
-  const r = 20, rowH = 46, left = x + 26, top = y + 126;
+  const r = 19, rowH = 45, left = x + 20, top = y + 122;
   shown.forEach((raw, i) => {
-    const n = raw.replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
+    const n = tidy(raw);
     const cy = top + i * rowH + r;
     drawNoteIcon(ctx, raw, left + r, cy, r, photos[noteSlug(raw)]);
-    fit(ctx, n, (px) => `600 ${px}px ${SANS}`, 21, w - 60 - r * 2 - 12, 13);
+    fit(ctx, n, (px) => `600 ${px}px ${SANS}`, 20, w - 40 - r * 2 - 10, 12);
     ctx.fillStyle = INK;
     ctx.textBaseline = "middle";
-    ctx.fillText(n, left + r * 2 + 12, cy + 1);
+    ctx.fillText(n, left + r * 2 + 10, cy + 1);
     ctx.textBaseline = "alphabetic";
   });
   if (more > 0) {
     ctx.font = `600 17px ${SANS}`;
     ctx.fillStyle = MUTED;
-    ctx.fillText(`+ ${more} more`, left + r * 2 + 12, top + shown.length * rowH + 18);
+    ctx.fillText(`+ ${more} more`, left + r * 2 + 10, top + shown.length * rowH + 16);
   }
 }
 
+function header(ctx: Ctx, brand: string, title: string, top: number, maxW: number, maxPx: number) {
+  let y = top;
+  if (brand) {
+    ctx.font = `700 20px ${SANS}`;
+    ctx.fillStyle = MUTED;
+    spaced(ctx, brand.toUpperCase(), M, y, 4.5);
+  }
+  ctx.fillStyle = RED;
+  const px = fit(ctx, title, (p) => `${p}px ${DISPLAY}`, maxPx, maxW, 30);
+  y += 12 + px * 0.82;
+  ctx.fillText(title, M - 4, y);
+  return y;
+}
+
+// ------------------------------------------------------------------ stats slide
 function drawStats(ctx: Ctx, s: Extract<Slide, { kind: "stats" }>) {
   const st: Stats = s.stats;
+  const W = SIZE - M * 2;
   ctx.fillStyle = CREAM_SOFT;
   ctx.fillRect(0, 0, SIZE, SIZE);
   // a big faint arch in the background
   ctx.fillStyle = "rgba(240,231,204,0.55)";
   archPath(ctx, 600, 40, 620, 1100); ctx.fill();
 
-  drawLogo(ctx, RED, 1008, 64, 52, "right");
-
-  // header
-  if (s.brand) {
-    ctx.font = `700 21px ${SANS}`;
-    ctx.fillStyle = MUTED;
-    spaced(ctx, s.brand.toUpperCase(), 72, 92, 4.5);
-  }
-  ctx.fillStyle = RED;
-  const px = fit(ctx, s.title, (p) => `${p}px ${DISPLAY}`, 78, 780, 34);
-  ctx.fillText(s.title, 68, 104 + px * 0.82);
+  drawLogo(ctx, RED, SIZE - M, 66, 50, "right");
+  const hy = header(ctx, s.brand, s.title, 94, W - 170, 74);
   const sub = [st.year ? String(st.year) : "", genderLabel(st.gender), st.perfumers?.length ? `Nose: ${st.perfumers.slice(0, 2).join(" & ")}` : ""].filter(Boolean).join("  ·  ");
   if (sub) {
-    fit(ctx, sub, (p) => `600 ${p}px ${SANS}`, 22, 936, 14);
+    fit(ctx, sub, (p) => `600 ${p}px ${SANS}`, 21, W, 13);
     ctx.fillStyle = INK2;
-    ctx.fillText(sub, 72, 104 + px * 0.82 + 44);
+    ctx.fillText(sub, M, hy + 42);
   }
 
-  const top = 300;
-  // scent profile
-  label(ctx, "Scent profile", 72, top);
-  const acc = st.accords.slice(0, 6);
-  const max = Math.max(1, ...acc.map((a) => a[1]));
-  acc.forEach(([name, v], i) => {
-    const y = top + 24 + i * 60, w = 444, h = 46;
-    ctx.fillStyle = WHITE;
-    roundRect(ctx, 72, y, w, h, 23); ctx.fill();
-    const fw = Math.max(h, (w * v) / max);
-    const t = (i / Math.max(1, acc.length - 1)) * 0.55;
-    const fill = mix(RED, "#e7b8b2", t);
-    ctx.fillStyle = fill;
-    roundRect(ctx, 72, y, fw, h, 23); ctx.fill();
-    ctx.font = `700 21px ${SANS}`;
-    const text = name.replace(/\b\w/g, (c) => c.toUpperCase());
-    const tw = ctx.measureText(text).width;
-    const inside = fw > tw + 44;
-    ctx.fillStyle = inside ? (t < 0.38 ? WHITE : INK) : INK;
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, inside ? 94 : 72 + fw + 14, y + h / 2 + 1);
-    ctx.textBaseline = "alphabetic";
-  });
-  if (!acc.length) { ctx.font = `600 20px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText("—", 72, top + 60); }
+  const top = 300, gap = 44, cw = (W - gap) / 2, rx = M + cw + gap;
+  label(ctx, "Scent profile", M, top);
+  accordBars(ctx, st.accords, M, top + 24, cw, 6, 46, 14);
 
-  // performance + when to wear
-  const rx = 564, rw = 444;
   label(ctx, "Performance", rx, top);
-  meter(ctx, rx, top + 52, rw, "Longevity", st.longevity, 5, longevityLabel(st.longevity));
-  meter(ctx, rx, top + 136, rw, "Projection", st.sillage, 4, sillageLabel(st.sillage));
+  meter(ctx, rx, top + 52, cw, "Longevity", st.longevity, 5, longevityLabel(st.longevity));
+  meter(ctx, rx, top + 136, cw, "Projection", st.sillage, 4, sillageLabel(st.sillage));
   label(ctx, "Best worn", rx, top + 232);
-  const seasons = st.seasons;
-  const smax = seasons ? Math.max(...SEASONS.map(([k]) => seasons[k] || 0)) : 0;
-  chips(ctx, rx, top + 250, rw, SEASONS.map(([k, l]) => ({ text: l, on: !!seasons && smax > 0 && (seasons[k] || 0) >= smax * 0.75 })));
+  chips(ctx, rx, top + 250, cw, seasonChips(st), 52, 19);
   const dp = bestDaypart(st.daypart);
-  chips(ctx, rx, top + 314, rw, [{ text: "Day", on: dp.day }, { text: "Night", on: dp.night }]);
+  chips(ctx, rx, top + 314, cw, [{ text: "Day", on: dp.day }, { text: "Night", on: dp.night }], 52, 19);
 
   // notes, in arches
   const n = st.notes;
   const tiers = [["Top", n.top], ["Heart", n.heart], ["Base", n.base]] as const;
-  const ny = 700, nh = 380;
+  const ny = 704, nh = SIZE - 704;
   if (tiers.some(([, v]) => v.length)) {
-    const cw = (936 - 2 * 24) / 3;
-    tiers.forEach(([t, v], i) => noteCard(ctx, 72 + i * (cw + 24), ny, cw, nh, t, v, s.noteImages));
+    const g = 20, w = (W - 2 * g) / 3;
+    tiers.forEach(([t, v], i) => noteCard(ctx, M + i * (w + g), ny, w, nh, t, v, s.noteImages));
   } else if (n.all?.length) {
-    noteCard(ctx, 72 + 936 / 2 - 200, ny, 400, nh, "Key notes", n.all, s.noteImages);
+    noteCard(ctx, SIZE / 2 - 190, ny, 380, nh, "Key notes", n.all, s.noteImages);
   }
+}
+
+// ------------------------------------------------------------------ combined slide (photo + stats)
+function drawCombo(ctx: Ctx, s: Extract<Slide, { kind: "combo" }>) {
+  const st = s.stats;
+  ctx.fillStyle = CREAM_SOFT;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+
+  drawLogo(ctx, RED, SIZE - M, 64, 48, "right");
+  let top = 92;
+  if (s.tag) {
+    ctx.font = `800 16px ${SANS}`;
+    ctx.fillStyle = RED;
+    spaced(ctx, s.tag.toUpperCase(), M, top - 6, 3.2);
+    top += 34;
+  }
+  header(ctx, s.brand, s.title, top, SIZE - M * 2 - 170, 64);
+
+  // left: the product in an arch
+  const ax = M, aw = 352, ay = 262;
+  ctx.fillStyle = CREAM;
+  archPath(ctx, ax - 12, ay - 12, aw + 24, SIZE - ay + 12); ctx.fill();
+  ctx.fillStyle = WHITE;
+  archPath(ctx, ax, ay, aw, SIZE - ay); ctx.fill();
+  if (s.image) productImage(ctx, s.image, s.opaque, ax + 28, aw - 56, ay + 96, 1000);
+
+  // right: the stats
+  const rx = ax + aw + 48, rw = SIZE - M - rx;
+  let y = 300;
+  label(ctx, "Scent profile", rx, y);
+  accordBars(ctx, st.accords, rx, y + 18, rw, 4, 40, 11);
+  y = 556;
+  label(ctx, "Performance", rx, y);
+  meter(ctx, rx, y + 42, rw, "Longevity", st.longevity, 5, longevityLabel(st.longevity));
+  meter(ctx, rx, y + 112, rw, "Projection", st.sillage, 4, sillageLabel(st.sillage));
+  y = 738;
+  label(ctx, "Best worn", rx, y);
+  const dp = bestDaypart(st.daypart);
+  chips(ctx, rx, y + 16, rw, seasonChips(st), 42, 17);
+  chips(ctx, rx, y + 66, rw, [{ text: "Day", on: dp.day }, { text: "Night", on: dp.night }], 42, 17);
+  y = 896;
+  label(ctx, "Key notes", rx, y);
+  // first notes of each tier, top → heart → base
+  const n = st.notes;
+  const tiers = [n.top, n.heart, n.base];
+  const picks: string[] = [];
+  for (let i = 0; picks.length < 6 && i < 6; i++) for (const t of tiers) if (t[i] && picks.length < 6) picks.push(t[i]);
+  if (!picks.length) picks.push(...(n.all ?? []).slice(0, 6));
+  const colW = rw / 3, r = 17;
+  picks.forEach((raw, i) => {
+    const cx = rx + (i % 3) * colW, cy = y + 32 + Math.floor(i / 3) * 46;
+    drawNoteIcon(ctx, raw, cx + r, cy, r, s.noteImages?.[noteSlug(raw)]);
+    fit(ctx, tidy(raw), (px) => `600 ${px}px ${SANS}`, 18, colW - r * 2 - 18, 11);
+    ctx.fillStyle = INK;
+    ctx.textBaseline = "middle";
+    ctx.fillText(tidy(raw), cx + r * 2 + 8, cy + 1);
+    ctx.textBaseline = "alphabetic";
+  });
 }
 
 // ------------------------------------------------------------------ public
@@ -381,6 +461,7 @@ export function renderSlide(s: Slide, canvas = document.createElement("canvas"))
   ctx.clearRect(0, 0, SIZE, SIZE);
   ctx.textBaseline = "alphabetic";
   if (s.kind === "hero") drawHero(ctx, s);
+  else if (s.kind === "combo") drawCombo(ctx, s);
   else drawStats(ctx, s);
   return canvas;
 }

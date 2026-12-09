@@ -129,3 +129,9 @@ input[type=range] { width: 100%; accent-color: var(--red); }
 .note-icon { width: 40px; height: 40px; flex: none; }
 .note-name { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
 .note-photos li button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--cream); color: var(--red-deep); font-weight: 700; font-size: 13px; }
+
+/* set layout picker */
+.layout-pick { display: grid; gap: 8px; }
+.small-seg button { min-height: 42px; font-size: 14px; }
+.thumb.fallback { background: var(--white); outline: 1.5px dashed var(--line-2); outline-offset: -1.5px; }
+.thumb.fallback .main-tag { background: var(--muted); }

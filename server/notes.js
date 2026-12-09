@@ -39,7 +39,8 @@ export function createNotes(root, env = process.env) {
       const s = valid(req, res); if (!s) return;
       if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "No image received." });
       try {
-        const { data, transparent } = await preparePhoto(req.body, 800);
+        const { data, kind } = await preparePhoto(req.body, 800);
+        const transparent = kind === "cutout";
         // 256² square, shown filling a circle: a cut-out sits inside with a margin, any other photo is cropped to fill
         const T = { r: 0, g: 0, b: 0, alpha: 0 };
         const out = transparent

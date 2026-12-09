@@ -6,11 +6,15 @@ Only people with an account can sign in.
 - **Single perfume:** name, photos, Fragrantica link and an optional price. Slides: the main photo with the price, a stats slide,
   then one slide per extra photo.
 - **Perfume set:** a set name, a photo of the opened set and an optional price, then any number of fragrances (each with its own
-  name, photos and link). Slides: the opened set with the price, then each fragrance's photo and stats slides, without a price.
-- **Photos** are rotated the right way up and resized when added. Cut-out PNGs (transparent background) look best: they're
-  trimmed to the product and placed straight into the arch. Photos with a background are shown on a rounded card instead.
+  name, photos and link). Slides: the opened set with the price, then each fragrance without a price — either as one
+  combined slide (photo + key stats, the default) or as a photo slide plus a full stats slide.
+- **Photos** are rotated the right way up and resized when added. Cut-out PNGs (transparent background) and photos on a plain
+  white background are trimmed to the product and placed straight into the arch. Other photos are shown on a rounded card.
+  A perfume with no photo uses its Fragrantica bottle photo (fetched through the server from fimgs.net, from the id in the link).
+- **Instagram grid:** the profile grid crops posts to 3:4 (the middle 810 px of 1080), so the logo, price and tag on the first
+  slide stay inside x 165–915.
 - **Stats** (accords, notes pyramid, longevity, projection, seasons, day/night) are drawn in perf.'s own design and words. No
-  Fragrantica name, logo, icons, photos or text appear on the slides. Every stat can be checked and edited before posting.
+  Fragrantica name, logo, icons or text appear on the slides (only its bottle photo, when you add none). Every stat can be checked and edited before posting.
 - **Note images:** every note on the stats slide gets a perf.-styled line icon for its family (citrus, floral, woody,
   spicy, gourmand, fruity, green, aquatic, amber, musk, leather and smoke). In *Check / edit stats → Note images*, upload a
   photo for any note. That photo then replaces the icon on every future post.
@@ -61,7 +65,8 @@ it. For those, the app fills in the name and brand from the link and opens the s
 
 The app doesn't remove backgrounds. For the cleanest slides, cut the bottle out first (for example with iPhone Photos:
 press and hold the product → *Copy* or *Share* → save it as an image), then add that PNG. Photos with a background still
-work: they're shown on a rounded card inside the arch.
+work: plain white backgrounds go straight into the arch, others are shown on a rounded card. Without a photo, the
+Fragrantica bottle photo is used; note it's Fragrantica's image, so upload your own when you can.
 
 ## Files
 
@@ -71,7 +76,7 @@ work: they're shown on a rounded card inside the arch.
 | `src/Studio.tsx` | The editor screen |
 | `server/auth.js`, `server/users-cli.js` | Sign-in and accounts |
 | `server/stats.js`, `scripts/build-stats-index.js` | Stats lookup and index builder |
-| `server/photos.js` | Photo preparation (rotate, resize, keep transparency) |
+| `server/photos.js` | Photo preparation (rotate, resize, cut-out / white / photo) and the Fragrantica photo fallback |
 | `server/caption.js` | Claude caption prompt and call |
 | `src/notes.ts`, `server/notes.js` | Note icons (by family) and uploaded note photos |
 | `Dockerfile`, `docker-compose.prod.yml`, `deploy/` | Production setup (see DEPLOY.md) |

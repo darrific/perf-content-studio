@@ -1,4 +1,4 @@
-import type { Stats } from "./types";
+import type { PhotoKind, Stats } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public body: any) { super(message); }
@@ -30,7 +30,12 @@ export const api = {
   stats: async (link: string) => (await (await call(`/stats?link=${encodeURIComponent(link)}`)).json()) as Stats,
   photo: async (file: Blob) => {
     const res = await call("/photo", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
-    return { blob: await res.blob(), transparent: res.headers.get("X-Photo") === "transparent" };
+    return { blob: await res.blob(), kind: (res.headers.get("X-Photo") || "photo") as PhotoKind };
+  },
+  /** Fragrantica's bottle photo, for perfumes nobody has uploaded a photo of. */
+  fragranticaPhoto: async (id: number) => {
+    const res = await call(`/fragrantica-photo/${id}`);
+    return { blob: await res.blob(), kind: (res.headers.get("X-Photo") || "photo") as PhotoKind };
   },
   notes: async () => (await (await call("/notes")).json()) as { notes: string[] },
   putNote: async (slug: string, file: Blob) => {

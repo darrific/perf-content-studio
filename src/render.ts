@@ -56,14 +56,14 @@ function drawLogo(ctx: Ctx, color: string, x: number, y: number, h: number, alig
 }
 
 // ------------------------------------------------------------------ helpers
-function archPath(ctx: Ctx, x: number, y: number, w: number, h: number) {
+function archPath(ctx: Ctx, x: number, y: number, w: number, h: number, open = false) {
   const r = w / 2;
   ctx.beginPath();
   ctx.moveTo(x, y + h);
   ctx.lineTo(x, y + r);
   ctx.arc(x + r, y + r, r, Math.PI, 0);
   ctx.lineTo(x + w, y + h);
-  ctx.closePath();
+  if (!open) ctx.closePath();
 }
 
 function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
@@ -138,7 +138,8 @@ const outCubic = (x: number) => 1 - Math.pow(1 - x, 3);
 const outBack = (x: number) => (x >= 1 ? 1 : 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2));
 /** 0 → 1 progress of an animation starting `start` s into the scene and lasting `dur` s. */
 const ev = (start: number, dur: number, f: (x: number) => number = outCubic) => (A === Infinity ? 1 : f(clamp01((A - start) / dur)));
-const bottom = () => SIZE + BLEED.bottom;
+/** Where arches end: off the bottom edge of a still slide; on a flat base just below the square in a 9:16 video. */
+const bottom = () => (BLEED.bottom ? SIZE + 36 : SIZE);
 function fillBg(ctx: Ctx, style: string | CanvasGradient) {
   ctx.fillStyle = style;
   ctx.fillRect(0, -BLEED.top, SIZE, SIZE + BLEED.top + BLEED.bottom);
@@ -215,7 +216,7 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   ctx.translate(0, (1 - rise) * (SIZE - ay + 60));
   ctx.strokeStyle = "rgba(240,231,204,0.10)";
   ctx.lineWidth = 2;
-  for (const d of [66, 132]) { archPath(ctx, ax - d, ay - d, aw + d * 2, ah + d * 2); ctx.stroke(); }
+  for (const d of [66, 132]) { archPath(ctx, ax - d, ay - d, aw + d * 2, ah + d + 18, true); ctx.stroke(); }
   ctx.fillStyle = CREAM;
   archPath(ctx, ax - 18, ay - 18, aw + 36, ah + 36); ctx.fill();
   ctx.fillStyle = WHITE;
@@ -273,7 +274,7 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   }
   ctx.textAlign = "left";
 
-  if (s.swipe) swipeHint(ctx, s.swipe);
+  if (s.swipe && A === Infinity) swipeHint(ctx, s.swipe); // stills only: a video plays through on its own
 
   // price badge on the arch's shoulder, inside the grid's safe area
   if (s.price) {
@@ -309,18 +310,15 @@ function swipeHint(ctx: Ctx, text: string) {
   const width = () => [...t].reduce((a, c) => a + ctx.measureText(c).width, 0) + spacing * (t.length - 1);
   while (px > 11 && padL + width() + gap + r * 2 + padR > maxW) { px--; ctx.font = font(px); }
   const w = padL + width() + gap + r * 2 + padR, x = SAFE_R - w;
-  // in video: fades in once the slide has settled, then the arrow keeps nudging right
-  const nudge = A === Infinity ? 0 : Math.max(0, Math.sin((A - 2) * Math.PI * 1.4)) * 6 * clamp01(A - 2);
-  fade(ctx, ev(1.9, 0.6), 0, () => {
+  {
     ctx.save();
-    ctx.translate((1 - ev(1.9, 0.6)) * 30, 0);
     ctx.strokeStyle = CREAM; ctx.lineWidth = 2;
     roundRect(ctx, x, cy - h / 2, w, h, h / 2); ctx.stroke();
     ctx.fillStyle = CREAM;
     ctx.textBaseline = "middle";
     spaced(ctx, t, x + padL, cy + 1, spacing);
     ctx.textBaseline = "alphabetic";
-    const ax = x + w - padR - r + nudge;
+    const ax = x + w - padR - r;
     ctx.beginPath(); ctx.arc(ax, cy, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.beginPath();
@@ -328,7 +326,7 @@ function swipeHint(ctx: Ctx, text: string) {
     ctx.moveTo(ax + 1, cy - 7); ctx.lineTo(ax + 8, cy); ctx.lineTo(ax + 1, cy + 7);
     ctx.stroke();
     ctx.restore();
-  });
+  }
 }
 
 // ------------------------------------------------------------------ shared stat blocks
@@ -423,7 +421,7 @@ const tidy = (n: string) => n.replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
 function noteCard(ctx: Ctx, x: number, y: number, w: number, h: number, title: string, notes: string[], photos: Record<string, HTMLImageElement> = {}, start = 0) {
   fade(ctx, ev(start, 0.9), 120, () => {
     ctx.fillStyle = CREAM;
-    archPath(ctx, x - 6, y - 6, w + 12, h + 6); ctx.fill();
+    archPath(ctx, x - 6, y - 6, w + 12, h + 12); ctx.fill();
     ctx.fillStyle = WHITE;
     archPath(ctx, x, y, w, h); ctx.fill();
     const cx = x + w / 2;
@@ -482,7 +480,7 @@ function drawStats(ctx: Ctx, s: Extract<Slide, { kind: "stats" }>) {
   fillBg(ctx, CREAM_SOFT);
   // a big faint arch in the background
   ctx.fillStyle = "rgba(240,231,204,0.55)";
-  archPath(ctx, 600, 40 + (1 - ev(0, 1.4)) * 300, 620, 1100 + BLEED.bottom); ctx.fill();
+  archPath(ctx, 600, 40 + (1 - ev(0, 1.4)) * 300, 620, bottom() + 20 - 40); ctx.fill();
 
   fade(ctx, ev(0.05, 0.6), -14, () => drawLogo(ctx, RED, SIZE - M, 66, 50, "right"));
   const hy = header(ctx, s.brand, s.title, 94, W - 170, 74, 0.1);
@@ -548,7 +546,7 @@ function drawCombo(ctx: Ctx, s: Extract<Slide, { kind: "combo" }>) {
   ctx.save();
   ctx.translate(0, (1 - rise) * (SIZE - ay + 60));
   ctx.fillStyle = CREAM;
-  archPath(ctx, ax - 12, ay - 12, aw + 24, bottom() - ay + 12); ctx.fill();
+  archPath(ctx, ax - 12, ay - 12, aw + 24, bottom() - ay + 24); ctx.fill();
   ctx.fillStyle = WHITE;
   archPath(ctx, ax, ay, aw, bottom() - ay); ctx.fill();
   ctx.restore();

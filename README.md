@@ -19,6 +19,9 @@ Only people with an account can sign in.
   spicy, gourmand, fruity, green, aquatic, amber, musk, leather and smoke). In *Check / edit stats → Note images*, upload a
   photo for any note. That photo then replaces the icon on every future post.
 - **Captions** come from Claude (`claude-opus-5-5`) and can be edited and copied.
+- **Video:** *Make video* animates the slides into one MP4 (the arch rises, the bottle lands, the price pops, the bars and
+  meters fill, the notes appear), as a 9:16 Reel or a square video. It's made on the phone, frame by frame (WebCodecs via
+  `mediabunny`, in `src/video.ts`); browsers without WebCodecs record it live instead. There's no sound: add music in Instagram.
 - **Exporting:** on a phone, *Share / save* opens the share sheet with every slide (*Save images* puts them in Photos). On a
   computer, *Download* saves the PNGs.
 

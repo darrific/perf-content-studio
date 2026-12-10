@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { loadImage, prepare, renderSlide, toBlob } from "./render";
+import { FORMATS, makeVideo as encodeVideo, timeline, type VideoFormat } from "./video";
 import { captionStats, emptyStats, hasStats, longevityLabel, sillageLabel, SEASONS } from "./stats";
 import { drawNoteIcon, noteSlug } from "./notes";
 import type { Perfume, PhotoKind, SetInfo, Shot, Slide, Stats } from "./types";
@@ -108,7 +109,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
   };
 
   // ---------------------------------------------------------------- slides
-  const [slides, setSlides] = useState<{ key: string; url: string; blob: Blob; name: string }[]>([]);
+  const [slides, setSlides] = useState<{ key: string; url: string; blob: Blob; name: string; slide: Slide }[]>([]);
   const [rendering, setRendering] = useState(false);
   const [renderError, setRenderError] = useState("");
   const shotsDone = (list: Shot[]) => list.every((s) => s.status !== "working");
@@ -163,12 +164,13 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
     try {
       await prepare();
       const list = await build(postRef.current);
-      const next: { key: string; url: string; blob: Blob; name: string }[] = [];
+      const next: { key: string; url: string; blob: Blob; name: string; slide: Slide }[] = [];
       for (const [i, { slide, name }] of list.entries()) {
         const blob = await toBlob(renderSlide(slide));
-        next.push({ key: slide.key, blob, url: URL.createObjectURL(blob), name: `perf-${String(i + 1).padStart(2, "0")}-${slug(name)}.png` });
+        next.push({ slide, key: slide.key, blob, url: URL.createObjectURL(blob), name: `perf-${String(i + 1).padStart(2, "0")}-${slug(name)}.png` });
       }
       setSlides((old) => { old.forEach((s) => URL.revokeObjectURL(s.url)); return next; });
+      setVideo((v) => { if (v) URL.revokeObjectURL(v.url); return null; });
     } catch (e: any) {
       setRenderError(e.message || "Couldn't draw the slides.");
     } finally { setRendering(false); }
@@ -192,6 +194,34 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
   const downloadAll = () => slides.forEach((s, i) => setTimeout(() => {
     const a = document.createElement("a"); a.href = s.url; a.download = s.name; a.click();
   }, i * 250));
+
+  // ---------------------------------------------------------------- video
+  const [videoFormat, setVideoFormat] = useState<VideoFormat>("reel");
+  const [video, setVideo] = useState<{ url: string; file: File; duration: number } | null>(null);
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [videoError, setVideoError] = useState("");
+  const makeVideo = async () => {
+    setVideoError(""); setVideoProgress(0);
+    setVideo((v) => { if (v) URL.revokeObjectURL(v.url); return null; });
+    try {
+      const list = (await build(postRef.current)).map((x) => x.slide);
+      const r = await encodeVideo(list, videoFormat, setVideoProgress);
+      const p = postRef.current;
+      const name = `perf-${videoFormat}-${slug(p.kind === "single" ? p.single.name : p.set.name)}.${r.ext}`;
+      setVideo({ url: URL.createObjectURL(r.blob), file: new File([r.blob], name, { type: r.blob.type }), duration: r.duration });
+    } catch (e: any) {
+      setVideoError(e.message || "Couldn't make the video.");
+    } finally { setVideoProgress(null); }
+  };
+  const saveVideo = async () => {
+    if (!video) return;
+    if (navigator.canShare?.({ files: [video.file] })) {
+      try { await navigator.share({ files: [video.file] }); } catch { /* cancelled */ }
+      return;
+    }
+    const a = document.createElement("a"); a.href = video.url; a.download = video.file.name; a.click();
+  };
+  const estLength = Math.round(timeline(slides.map((s) => s.slide)).duration);
 
   // ---------------------------------------------------------------- caption
   const [caption, setCaption] = useState("");
@@ -293,6 +323,33 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
                 ))}
               </div>
               <p className="muted small">Tip: on a phone, press and hold a slide to save it to Photos.</p>
+            </>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-head">
+            <h2>Video</h2>
+            {slides.length > 0 && <span className="muted small">about {estLength}s</span>}
+          </div>
+          <p className="muted small">The slides animated into one video, to post as a Reel or a video post. Add music in Instagram.</p>
+          <div className="seg small-seg" role="radiogroup" aria-label="Video format">
+            {(Object.keys(FORMATS) as VideoFormat[]).map((k) => (
+              <button key={k} role="radio" aria-checked={videoFormat === k} className={videoFormat === k ? "on" : ""} onClick={() => { setVideoFormat(k); setVideo((v) => { if (v) URL.revokeObjectURL(v.url); return null; }); }} disabled={videoProgress != null}>{FORMATS[k].label}</button>
+            ))}
+          </div>
+          {videoProgress != null ? (
+            <div className="progress" role="progressbar" aria-valuenow={Math.round(videoProgress * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <div style={{ width: `${Math.round(videoProgress * 100)}%` }} /><span>Making video… {Math.round(videoProgress * 100)}%</span>
+            </div>
+          ) : (
+            <button className="btn wide" onClick={makeVideo} disabled={!slides.length || rendering || busyPhotos}>{video ? "Make it again" : "Make video"}</button>
+          )}
+          {videoError && <p className="err">{videoError}</p>}
+          {video && (
+            <>
+              <video className={`video-preview ${videoFormat}`} src={video.url} controls playsInline muted loop autoPlay />
+              <button className="btn primary wide" onClick={saveVideo}>Share / save video</button>
             </>
           )}
         </section>

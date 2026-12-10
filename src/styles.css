@@ -135,3 +135,11 @@ input[type=range] { width: 100%; accent-color: var(--red); }
 .small-seg button { min-height: 42px; font-size: 14px; }
 .thumb.fallback { background: var(--white); outline: 1.5px dashed var(--line-2); outline-offset: -1.5px; }
 .thumb.fallback .main-tag { background: var(--muted); }
+
+/* video */
+.progress { position: relative; height: 48px; border-radius: 24px; background: var(--cream, #f0e7cc); overflow: hidden; }
+.progress > div { position: absolute; inset: 0 auto 0 0; background: var(--red, #b71f2f); opacity: .25; transition: width .2s; }
+.progress > span { position: relative; display: grid; place-items: center; height: 100%; font-weight: 700; font-size: 14px; }
+.video-preview { display: block; width: 100%; border-radius: 14px; background: #000; }
+.video-preview.reel { max-width: 300px; margin: 0 auto; aspect-ratio: 9 / 16; }
+.video-preview.square { aspect-ratio: 1; }

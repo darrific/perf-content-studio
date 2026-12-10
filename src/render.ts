@@ -127,6 +127,41 @@ function mix(a: string, b: string, t: number) {
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",")})`;
 }
 
+// ------------------------------------------------------------------ animation
+// The same drawing code makes the still slides and the video frames. A is how many seconds into its scene the slide
+// is (Infinity for stills, where everything is fully in). BLEED extends the background above and below the square
+// when a slide is placed in a 9:16 frame, so arches and backgrounds run off the edge instead of stopping at the square.
+let A = Infinity;
+let BLEED = { top: 0, bottom: 0 };
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const outCubic = (x: number) => 1 - Math.pow(1 - x, 3);
+const outBack = (x: number) => (x >= 1 ? 1 : 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2));
+/** 0 → 1 progress of an animation starting `start` s into the scene and lasting `dur` s. */
+const ev = (start: number, dur: number, f: (x: number) => number = outCubic) => (A === Infinity ? 1 : f(clamp01((A - start) / dur)));
+const bottom = () => SIZE + BLEED.bottom;
+function fillBg(ctx: Ctx, style: string | CanvasGradient) {
+  ctx.fillStyle = style;
+  ctx.fillRect(0, -BLEED.top, SIZE, SIZE + BLEED.top + BLEED.bottom);
+}
+/** Draws with opacity k, sliding up from dy px below as k goes 0 → 1. */
+function fade(ctx: Ctx, k: number, dy: number, draw: () => void) {
+  if (k <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, k);
+  if (dy && k < 1) ctx.translate(0, dy * (1 - k));
+  draw();
+  ctx.restore();
+}
+/** Draws scaled by k around (cx, cy). */
+function pop(ctx: Ctx, k: number, cx: number, cy: number, draw: () => void) {
+  if (k <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= clamp01(k * 1.6);
+  ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy);
+  draw();
+  ctx.restore();
+}
+
 // ------------------------------------------------------------------ layout
 // Instagram's profile grid shows posts as 3:4, cropping a square to its middle 810 px. Everything that matters on
 // the first slide stays inside SAFE_L…SAFE_R so the logo and price survive the crop.
@@ -151,17 +186,33 @@ function productImage(ctx: Ctx, img: HTMLImageElement, opaque: boolean | undefin
   }
 }
 
+/** The product, rising into place with a slow drift afterwards (video only). */
+function productIn(ctx: Ctx, start: number, img: HTMLImageElement, opaque: boolean | undefined, boxX: number, boxW: number, boxTop: number, boxBottom: number) {
+  const k = ev(start, 1.0);
+  fade(ctx, k, 70, () => {
+    if (A !== Infinity) {
+      // gentle push-in once it has landed
+      const z = 1 + 0.035 * clamp01((A - start - 1) / 5);
+      const cx = boxX + boxW / 2;
+      ctx.translate(cx, boxBottom); ctx.scale(z, z); ctx.translate(-cx, -boxBottom);
+    }
+    productImage(ctx, img, opaque, boxX, boxW, boxTop, boxBottom);
+  });
+}
+
 // ------------------------------------------------------------------ hero / photo slide
 function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   // red ground with a soft glow behind the arch
   const g = ctx.createRadialGradient(540, 420, 60, 540, 520, 820);
   g.addColorStop(0, "#c8323f");
   g.addColorStop(1, RED_DEEP);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, SIZE, SIZE);
+  fillBg(ctx, g);
 
-  // the arch: cream ring, white inside (with faint echoes)
-  const ax = 200, ay = 236, aw = 680, ah = SIZE - 236;
+  // the arch: cream ring, white inside (with faint echoes); it rises into place
+  const ax = 200, ay = 236, aw = 680, ah = bottom() - ay;
+  const rise = ev(0, 1.1);
+  ctx.save();
+  ctx.translate(0, (1 - rise) * (SIZE - ay + 60));
   ctx.strokeStyle = "rgba(240,231,204,0.10)";
   ctx.lineWidth = 2;
   for (const d of [66, 132]) { archPath(ctx, ax - d, ay - d, aw + d * 2, ah + d * 2); ctx.stroke(); }
@@ -169,111 +220,131 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   archPath(ctx, ax - 18, ay - 18, aw + 36, ah + 36); ctx.fill();
   ctx.fillStyle = WHITE;
   archPath(ctx, ax, ay, aw, ah); ctx.fill();
+  ctx.restore();
 
-  drawLogo(ctx, CREAM, SAFE_L, 70, 64);
+  fade(ctx, ev(0.15, 0.7), -16, () => drawLogo(ctx, CREAM, SAFE_L, 70, 64));
   if (s.tag && !s.price) {
-    ctx.font = `800 18px ${SANS}`;
-    ctx.fillStyle = CREAM;
-    ctx.textBaseline = "middle";
-    const t = s.tag.toUpperCase();
-    while (ctx.measureText(t).width + t.length * 3.2 > SAFE_R - SAFE_L - 190 && parseFloat(ctx.font.split(" ")[1]) > 12) {
-      ctx.font = `800 ${parseFloat(ctx.font.split(" ")[1]) - 1}px ${SANS}`;
-    }
-    spaced(ctx, t, SAFE_R, 104, 3.2, "right");
-    ctx.textBaseline = "alphabetic";
+    fade(ctx, ev(0.25, 0.7), -16, () => {
+      ctx.font = `800 18px ${SANS}`;
+      ctx.fillStyle = CREAM;
+      ctx.textBaseline = "middle";
+      const t = s.tag!.toUpperCase();
+      fit(ctx, t, (px) => `800 ${px}px ${SANS}`, 18, SAFE_R - SAFE_L - 190 - t.length * 3.2, 12);
+      spaced(ctx, t, SAFE_R, 104, 3.2, "right");
+      ctx.textBaseline = "alphabetic";
+    });
   }
 
   // product
   const lines = s.lines?.filter(Boolean) ?? [];
   const boxBottom = lines.length ? 812 : 842;
-  if (s.image) productImage(ctx, s.image, s.opaque, 252, 576, s.price ? 340 : 320, boxBottom);
+  if (s.image) productIn(ctx, 0.55, s.image, s.opaque, 252, 576, s.price ? 340 : 320, boxBottom);
 
   // names, inside the bottom of the arch
   ctx.textAlign = "center";
   let y = boxBottom + 58;
   if (s.brand) {
-    fit(ctx, s.brand.toUpperCase(), (px) => `700 ${px}px ${SANS}`, 21, 520, 14);
-    ctx.fillStyle = MUTED;
-    spaced(ctx, s.brand.toUpperCase(), 540, y, 4.5, "center");
+    const by = y;
+    fade(ctx, ev(0.9, 0.7), 24, () => {
+      fit(ctx, s.brand.toUpperCase(), (px) => `700 ${px}px ${SANS}`, 21, 520, 14);
+      ctx.fillStyle = MUTED;
+      spaced(ctx, s.brand.toUpperCase(), 540, by, 4.5, "center");
+    });
     y += 18;
   }
   const t = titleLines(ctx, s.title || " ", (px) => `${px}px ${DISPLAY}`, 68, 600);
   const lh = t.px * 1.02;
   if (t.lines.length === 2) y -= 4;
-  ctx.fillStyle = RED;
-  t.lines.forEach((l, i) => ctx.fillText(l, 540, y + t.px * 0.86 + i * lh));
+  const ty = y;
+  fade(ctx, ev(1.0, 0.8), 30, () => {
+    ctx.font = `${t.px}px ${DISPLAY}`;
+    ctx.fillStyle = RED;
+    t.lines.forEach((l, i) => ctx.fillText(l, 540, ty + t.px * 0.86 + i * lh));
+  });
   y += t.px * 0.86 + (t.lines.length - 1) * lh;
   if (lines.length) {
-    const text = lines.join("  ·  ");
-    fit(ctx, text, (px) => `600 ${px}px ${SANS}`, 22, 600, 13);
-    ctx.fillStyle = INK2;
-    ctx.fillText(text, 540, Math.min(y + 40, 1058));
+    const ly = Math.min(y + 40, 1058);
+    fade(ctx, ev(1.25, 0.7), 20, () => {
+      const text = lines.join("  ·  ");
+      fit(ctx, text, (px) => `600 ${px}px ${SANS}`, 22, 600, 13);
+      ctx.fillStyle = INK2;
+      ctx.fillText(text, 540, ly);
+    });
   }
   ctx.textAlign = "left";
 
   // price badge on the arch's shoulder, inside the grid's safe area
   if (s.price) {
     const r = 136, cx = SAFE_R - r - 12, cy = 302;
-    ctx.fillStyle = RED_DEEP;
-    ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = CREAM;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = RED; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(cx, cy, r - 14, 0, Math.PI * 2); ctx.stroke();
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillStyle = RED;
-    const px = fit(ctx, s.price, (p) => `800 ${p}px ${SANS}`, 74, 212, 22);
-    ctx.fillText(s.price, cx, cy + 10);
-    ctx.font = `800 19px ${SANS}`;
-    ctx.fillStyle = INK2;
-    spaced(ctx, "PRICE", cx, cy - px / 2 - 16, 3.6, "center");
-    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    pop(ctx, ev(1.35, 0.75, outBack), cx, cy, () => {
+      ctx.fillStyle = RED_DEEP;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = CREAM;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = RED; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(cx, cy, r - 14, 0, Math.PI * 2); ctx.stroke();
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = RED;
+      const px = fit(ctx, s.price!, (p) => `800 ${p}px ${SANS}`, 74, 212, 22);
+      ctx.fillText(s.price!, cx, cy + 10);
+      ctx.font = `800 19px ${SANS}`;
+      ctx.fillStyle = INK2;
+      spaced(ctx, "PRICE", cx, cy - px / 2 - 16, 3.6, "center");
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    });
   }
 }
 
 // ------------------------------------------------------------------ shared stat blocks
-function label(ctx: Ctx, text: string, x: number, y: number) {
-  ctx.font = `800 17px ${SANS}`;
-  ctx.fillStyle = RED;
-  spaced(ctx, text.toUpperCase(), x, y, 3.6);
+function label(ctx: Ctx, text: string, x: number, y: number, start = 0) {
+  fade(ctx, ev(start, 0.6), 14, () => {
+    ctx.font = `800 17px ${SANS}`;
+    ctx.fillStyle = RED;
+    spaced(ctx, text.toUpperCase(), x, y, 3.6);
+  });
 }
 
-function meter(ctx: Ctx, x: number, y: number, w: number, name: string, value: number | null, steps: number, word: string) {
-  ctx.font = `700 24px ${SANS}`;
-  ctx.fillStyle = INK;
-  ctx.fillText(name, x, y);
-  ctx.textAlign = "right";
-  ctx.font = `700 21px ${SANS}`;
-  ctx.fillStyle = value == null ? MUTED : RED;
-  ctx.fillText(value == null ? "—" : word, x + w, y);
-  ctx.textAlign = "left";
-  const gap = 8, sw = (w - gap * (steps - 1)) / steps, sy = y + 16;
-  for (let i = 0; i < steps; i++) {
-    const sx = x + i * (sw + gap);
-    ctx.fillStyle = WHITE;
-    roundRect(ctx, sx, sy, sw, 16, 8); ctx.fill();
-    const f = value == null ? 0 : Math.max(0, Math.min(1, value - i));
-    if (f > 0) {
-      ctx.save();
-      roundRect(ctx, sx, sy, sw, 16, 8); ctx.clip();
-      ctx.fillStyle = RED;
-      ctx.fillRect(sx, sy, sw * f, 16);
-      ctx.restore();
+function meter(ctx: Ctx, x: number, y: number, w: number, name: string, value: number | null, steps: number, word: string, start = 0) {
+  fade(ctx, ev(start, 0.5), 14, () => {
+    ctx.font = `700 24px ${SANS}`;
+    ctx.fillStyle = INK;
+    ctx.fillText(name, x, y);
+    ctx.textAlign = "right";
+    ctx.font = `700 21px ${SANS}`;
+    ctx.fillStyle = value == null ? MUTED : RED;
+    ctx.fillText(value == null ? "—" : word, x + w, y);
+    ctx.textAlign = "left";
+    const fill = (value ?? 0) * ev(start + 0.2, 1.3);
+    const gap = 8, sw = (w - gap * (steps - 1)) / steps, sy = y + 16;
+    for (let i = 0; i < steps; i++) {
+      const sx = x + i * (sw + gap);
+      ctx.fillStyle = WHITE;
+      roundRect(ctx, sx, sy, sw, 16, 8); ctx.fill();
+      const f = Math.max(0, Math.min(1, fill - i));
+      if (f > 0) {
+        ctx.save();
+        roundRect(ctx, sx, sy, sw, 16, 8); ctx.clip();
+        ctx.fillStyle = RED;
+        ctx.fillRect(sx, sy, sw * f, 16);
+        ctx.restore();
+      }
     }
-  }
+  });
 }
 
-function chips(ctx: Ctx, x: number, y: number, w: number, items: { text: string; on: boolean }[], h = 52, font = 20) {
+function chips(ctx: Ctx, x: number, y: number, w: number, items: { text: string; on: boolean }[], h = 52, font = 20, start = 0) {
   const gap = 10, cw = (w - gap * (items.length - 1)) / items.length;
   items.forEach((it, i) => {
     const cx = x + i * (cw + gap);
-    ctx.fillStyle = it.on ? RED : WHITE;
-    roundRect(ctx, cx, y, cw, h, h / 2); ctx.fill();
-    ctx.fillStyle = it.on ? WHITE : MUTED;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    fit(ctx, it.text, (p) => `700 ${p}px ${SANS}`, font, cw - 12, 11);
-    ctx.fillText(it.text, cx + cw / 2, y + h / 2 + 1);
-    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    pop(ctx, ev(start + i * 0.08, 0.5, outBack), cx + cw / 2, y + h / 2, () => {
+      ctx.fillStyle = it.on ? RED : WHITE;
+      roundRect(ctx, cx, y, cw, h, h / 2); ctx.fill();
+      ctx.fillStyle = it.on ? WHITE : MUTED;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      fit(ctx, it.text, (p) => `700 ${p}px ${SANS}`, font, cw - 12, 11);
+      ctx.fillText(it.text, cx + cw / 2, y + h / 2 + 1);
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    });
   });
 }
 
@@ -283,73 +354,88 @@ function seasonChips(st: Stats) {
   return SEASONS.map(([k, l]) => ({ text: l, on: !!seasons && smax > 0 && (seasons[k] || 0) >= smax * 0.75 }));
 }
 
-function accordBars(ctx: Ctx, accords: [string, number][], x: number, y: number, w: number, count: number, h: number, gap: number) {
+function accordBars(ctx: Ctx, accords: [string, number][], x: number, y: number, w: number, count: number, h: number, gap: number, start = 0) {
   const acc = accords.slice(0, count);
   const max = Math.max(1, ...acc.map((a) => a[1]));
   acc.forEach(([name, v], i) => {
     const by = y + i * (h + gap);
-    ctx.fillStyle = WHITE;
-    roundRect(ctx, x, by, w, h, h / 2); ctx.fill();
-    const fw = Math.max(h, (w * v) / max);
-    const t = (i / Math.max(1, acc.length - 1)) * 0.55;
-    ctx.fillStyle = mix(RED, "#e7b8b2", t);
-    roundRect(ctx, x, by, fw, h, h / 2); ctx.fill();
-    ctx.font = `700 ${Math.round(h * 0.46)}px ${SANS}`;
-    const text = name.replace(/\b\w/g, (c) => c.toUpperCase());
-    const tw = ctx.measureText(text).width;
-    const inside = fw > tw + 44;
-    ctx.fillStyle = inside ? (t < 0.38 ? WHITE : INK) : INK;
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, inside ? x + 22 : x + fw + 14, by + h / 2 + 1);
-    ctx.textBaseline = "alphabetic";
+    const k = ev(start + i * 0.12, 1.0);
+    fade(ctx, clamp01(k * 3), 0, () => {
+      ctx.fillStyle = WHITE;
+      roundRect(ctx, x, by, w, h, h / 2); ctx.fill();
+      const full = Math.max(h, (w * v) / max);
+      const fw = h + (full - h) * k;
+      const t = (i / Math.max(1, acc.length - 1)) * 0.55;
+      ctx.fillStyle = mix(RED, "#e7b8b2", t);
+      roundRect(ctx, x, by, fw, h, h / 2); ctx.fill();
+      ctx.font = `700 ${Math.round(h * 0.46)}px ${SANS}`;
+      const text = name.replace(/\b\w/g, (c) => c.toUpperCase());
+      const tw = ctx.measureText(text).width;
+      const inside = full > tw + 44;
+      ctx.globalAlpha *= clamp01(k * 1.5);
+      ctx.fillStyle = inside ? (t < 0.38 ? WHITE : INK) : INK;
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, inside ? x + 22 : x + fw + 14, by + h / 2 + 1);
+      ctx.textBaseline = "alphabetic";
+    });
   });
   if (!acc.length) { ctx.font = `600 20px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText("—", x, y + 30); }
 }
 
 const tidy = (n: string) => n.replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
 
-function noteCard(ctx: Ctx, x: number, y: number, w: number, h: number, title: string, notes: string[], photos: Record<string, HTMLImageElement> = {}) {
-  ctx.fillStyle = CREAM;
-  archPath(ctx, x - 6, y - 6, w + 12, h + 6); ctx.fill();
-  ctx.fillStyle = WHITE;
-  archPath(ctx, x, y, w, h); ctx.fill();
-  const cx = x + w / 2;
-  ctx.font = `800 17px ${SANS}`;
-  ctx.fillStyle = RED;
-  spaced(ctx, title.toUpperCase(), cx, y + 88, 3.6, "center");
-  ctx.beginPath(); ctx.arc(cx, y + 106, 3, 0, Math.PI * 2); ctx.fill();
+function noteCard(ctx: Ctx, x: number, y: number, w: number, h: number, title: string, notes: string[], photos: Record<string, HTMLImageElement> = {}, start = 0) {
+  fade(ctx, ev(start, 0.9), 120, () => {
+    ctx.fillStyle = CREAM;
+    archPath(ctx, x - 6, y - 6, w + 12, h + 6); ctx.fill();
+    ctx.fillStyle = WHITE;
+    archPath(ctx, x, y, w, h); ctx.fill();
+    const cx = x + w / 2;
+    ctx.font = `800 17px ${SANS}`;
+    ctx.fillStyle = RED;
+    spaced(ctx, title.toUpperCase(), cx, y + 88, 3.6, "center");
+    ctx.beginPath(); ctx.arc(cx, y + 106, 3, 0, Math.PI * 2); ctx.fill();
+  });
   const shown = notes.slice(0, 5);
   const more = notes.length - shown.length;
   // one row per note: icon (or the team's photo) + name
   const r = 19, rowH = 45, left = x + 20, top = y + 122;
   shown.forEach((raw, i) => {
-    const n = tidy(raw);
-    const cy = top + i * rowH + r;
-    drawNoteIcon(ctx, raw, left + r, cy, r, photos[noteSlug(raw)]);
-    fit(ctx, n, (px) => `600 ${px}px ${SANS}`, 20, w - 40 - r * 2 - 10, 12);
-    ctx.fillStyle = INK;
-    ctx.textBaseline = "middle";
-    ctx.fillText(n, left + r * 2 + 10, cy + 1);
-    ctx.textBaseline = "alphabetic";
+    fade(ctx, ev(start + 0.45 + i * 0.1, 0.5), 14, () => {
+      const n = tidy(raw);
+      const cy = top + i * rowH + r;
+      drawNoteIcon(ctx, raw, left + r, cy, r, photos[noteSlug(raw)]);
+      fit(ctx, n, (px) => `600 ${px}px ${SANS}`, 20, w - 40 - r * 2 - 10, 12);
+      ctx.fillStyle = INK;
+      ctx.textBaseline = "middle";
+      ctx.fillText(n, left + r * 2 + 10, cy + 1);
+      ctx.textBaseline = "alphabetic";
+    });
   });
   if (more > 0) {
-    ctx.font = `600 17px ${SANS}`;
-    ctx.fillStyle = MUTED;
-    ctx.fillText(`+ ${more} more`, left + r * 2 + 10, top + shown.length * rowH + 16);
+    fade(ctx, ev(start + 0.45 + shown.length * 0.1, 0.5), 10, () => {
+      ctx.font = `600 17px ${SANS}`;
+      ctx.fillStyle = MUTED;
+      ctx.fillText(`+ ${more} more`, left + r * 2 + 10, top + shown.length * rowH + 16);
+    });
   }
 }
 
-function header(ctx: Ctx, brand: string, title: string, top: number, maxW: number, maxPx: number) {
-  let y = top;
+function header(ctx: Ctx, brand: string, title: string, top: number, maxW: number, maxPx: number, start = 0) {
   if (brand) {
-    ctx.font = `700 20px ${SANS}`;
-    ctx.fillStyle = MUTED;
-    spaced(ctx, brand.toUpperCase(), M, y, 4.5);
+    fade(ctx, ev(start, 0.6), 16, () => {
+      ctx.font = `700 20px ${SANS}`;
+      ctx.fillStyle = MUTED;
+      spaced(ctx, brand.toUpperCase(), M, top, 4.5);
+    });
   }
-  ctx.fillStyle = RED;
   const px = fit(ctx, title, (p) => `${p}px ${DISPLAY}`, maxPx, maxW, 30);
-  y += 12 + px * 0.82;
-  ctx.fillText(title, M - 4, y);
+  const y = top + 12 + px * 0.82;
+  fade(ctx, ev(start + 0.1, 0.8), 26, () => {
+    ctx.font = `${px}px ${DISPLAY}`;
+    ctx.fillStyle = RED;
+    ctx.fillText(title, M - 4, y);
+  });
   return y;
 }
 
@@ -357,63 +443,64 @@ function header(ctx: Ctx, brand: string, title: string, top: number, maxW: numbe
 function drawStats(ctx: Ctx, s: Extract<Slide, { kind: "stats" }>) {
   const st: Stats = s.stats;
   const W = SIZE - M * 2;
-  ctx.fillStyle = CREAM_SOFT;
-  ctx.fillRect(0, 0, SIZE, SIZE);
+  fillBg(ctx, CREAM_SOFT);
   // a big faint arch in the background
   ctx.fillStyle = "rgba(240,231,204,0.55)";
-  archPath(ctx, 600, 40, 620, 1100); ctx.fill();
+  archPath(ctx, 600, 40 + (1 - ev(0, 1.4)) * 300, 620, 1100 + BLEED.bottom); ctx.fill();
 
-  drawLogo(ctx, RED, SIZE - M, 66, 50, "right");
-  const hy = header(ctx, s.brand, s.title, 94, W - 170, 74);
+  fade(ctx, ev(0.05, 0.6), -14, () => drawLogo(ctx, RED, SIZE - M, 66, 50, "right"));
+  const hy = header(ctx, s.brand, s.title, 94, W - 170, 74, 0.1);
   const sub = [st.year ? String(st.year) : "", genderLabel(st.gender), st.perfumers?.length ? `Nose: ${st.perfumers.slice(0, 2).join(" & ")}` : ""].filter(Boolean).join("  ·  ");
   if (sub) {
-    fit(ctx, sub, (p) => `600 ${p}px ${SANS}`, 21, W, 13);
-    ctx.fillStyle = INK2;
-    ctx.fillText(sub, M, hy + 42);
+    fade(ctx, ev(0.35, 0.6), 14, () => {
+      fit(ctx, sub, (p) => `600 ${p}px ${SANS}`, 21, W, 13);
+      ctx.fillStyle = INK2;
+      ctx.fillText(sub, M, hy + 42);
+    });
   }
 
   const top = 300, gap = 44, cw = (W - gap) / 2, rx = M + cw + gap;
-  label(ctx, "Scent profile", M, top);
-  accordBars(ctx, st.accords, M, top + 24, cw, 6, 46, 14);
+  label(ctx, "Scent profile", M, top, 0.5);
+  accordBars(ctx, st.accords, M, top + 24, cw, 6, 46, 14, 0.6);
 
-  label(ctx, "Performance", rx, top);
-  meter(ctx, rx, top + 52, cw, "Longevity", st.longevity, 5, longevityLabel(st.longevity));
-  meter(ctx, rx, top + 136, cw, "Projection", st.sillage, 4, sillageLabel(st.sillage));
-  label(ctx, "Best worn", rx, top + 232);
-  chips(ctx, rx, top + 250, cw, seasonChips(st), 52, 19);
+  label(ctx, "Performance", rx, top, 0.7);
+  meter(ctx, rx, top + 52, cw, "Longevity", st.longevity, 5, longevityLabel(st.longevity), 0.85);
+  meter(ctx, rx, top + 136, cw, "Projection", st.sillage, 4, sillageLabel(st.sillage), 1.05);
+  label(ctx, "Best worn", rx, top + 232, 1.3);
+  chips(ctx, rx, top + 250, cw, seasonChips(st), 52, 19, 1.4);
   const dp = bestDaypart(st.daypart);
-  chips(ctx, rx, top + 314, cw, [{ text: "Day", on: dp.day }, { text: "Night", on: dp.night }], 52, 19);
+  chips(ctx, rx, top + 314, cw, [{ text: "Day", on: dp.day }, { text: "Night", on: dp.night }], 52, 19, 1.7);
 
   // notes, in arches
   const n = st.notes;
   const tiers = [["Top", n.top], ["Heart", n.heart], ["Base", n.base]] as const;
-  const ny = 704, nh = SIZE - 704;
+  const ny = 704, nh = bottom() - 704;
   if (tiers.some(([, v]) => v.length)) {
     const g = 20, w = (W - 2 * g) / 3;
-    tiers.forEach(([t, v], i) => noteCard(ctx, M + i * (w + g), ny, w, nh, t, v, s.noteImages));
+    tiers.forEach(([t, v], i) => noteCard(ctx, M + i * (w + g), ny, w, nh, t, v, s.noteImages, 1.6 + i * 0.25));
   } else if (n.all?.length) {
-    noteCard(ctx, SIZE / 2 - 190, ny, 380, nh, "Key notes", n.all, s.noteImages);
+    noteCard(ctx, SIZE / 2 - 190, ny, 380, nh, "Key notes", n.all, s.noteImages, 1.6);
   }
 }
 
 // ------------------------------------------------------------------ combined slide (photo + stats)
 function drawCombo(ctx: Ctx, s: Extract<Slide, { kind: "combo" }>) {
   const st = s.stats;
-  ctx.fillStyle = CREAM_SOFT;
-  ctx.fillRect(0, 0, SIZE, SIZE);
+  fillBg(ctx, CREAM_SOFT);
 
-  drawLogo(ctx, RED, SIZE - M, 64, 48, "right");
+  fade(ctx, ev(0.05, 0.6), -14, () => drawLogo(ctx, RED, SIZE - M, 64, 48, "right"));
   let top = 92;
   if (s.tag) {
-    ctx.font = `800 16px ${SANS}`;
-    ctx.fillStyle = RED;
-    spaced(ctx, s.tag.toUpperCase(), M, top - 6, 3.2);
+    fade(ctx, ev(0.05, 0.6), 12, () => {
+      ctx.font = `800 16px ${SANS}`;
+      ctx.fillStyle = RED;
+      spaced(ctx, s.tag!.toUpperCase(), M, 86, 3.2);
+    });
     top += 34;
   }
-  header(ctx, s.brand, s.title, top, SIZE - M * 2 - 170, 64);
+  header(ctx, s.brand, s.title, top, SIZE - M * 2 - 170, 64, 0.15);
 
-  // left: the product in an arch
-  // the arch hugs the product: a wide, short bottle gets a shorter arch instead of empty white space above it
+  // left: the product in an arch that hugs it, so a wide, short bottle doesn't leave empty white space above it
   const ax = M, aw = 352, pad = 24, boxBottom = 1000, tallest = 262;
   let ay = tallest;
   if (s.image) {
@@ -421,28 +508,32 @@ function drawCombo(ctx: Ctx, s: Extract<Slide, { kind: "combo" }>) {
     const imgTop = boxBottom - s.image.naturalHeight * k;
     ay = Math.max(tallest, Math.min(560, imgTop - 118));
   }
+  const rise = ev(0, 1.1);
+  ctx.save();
+  ctx.translate(0, (1 - rise) * (SIZE - ay + 60));
   ctx.fillStyle = CREAM;
-  archPath(ctx, ax - 12, ay - 12, aw + 24, SIZE - ay + 12); ctx.fill();
+  archPath(ctx, ax - 12, ay - 12, aw + 24, bottom() - ay + 12); ctx.fill();
   ctx.fillStyle = WHITE;
-  archPath(ctx, ax, ay, aw, SIZE - ay); ctx.fill();
-  if (s.image) productImage(ctx, s.image, s.opaque, ax + pad, aw - pad * 2, Math.min(ay + 96, boxBottom - 100), boxBottom);
+  archPath(ctx, ax, ay, aw, bottom() - ay); ctx.fill();
+  ctx.restore();
+  if (s.image) productIn(ctx, 0.5, s.image, s.opaque, ax + pad, aw - pad * 2, Math.min(ay + 96, boxBottom - 100), boxBottom);
 
   // right: the stats
   const rx = ax + aw + 48, rw = SIZE - M - rx;
   let y = 300;
-  label(ctx, "Scent profile", rx, y);
-  accordBars(ctx, st.accords, rx, y + 18, rw, 4, 40, 11);
+  label(ctx, "Scent profile", rx, y, 0.7);
+  accordBars(ctx, st.accords, rx, y + 18, rw, 4, 40, 11, 0.8);
   y = 556;
-  label(ctx, "Performance", rx, y);
-  meter(ctx, rx, y + 42, rw, "Longevity", st.longevity, 5, longevityLabel(st.longevity));
-  meter(ctx, rx, y + 112, rw, "Projection", st.sillage, 4, sillageLabel(st.sillage));
+  label(ctx, "Performance", rx, y, 1.1);
+  meter(ctx, rx, y + 42, rw, "Longevity", st.longevity, 5, longevityLabel(st.longevity), 1.2);
+  meter(ctx, rx, y + 112, rw, "Projection", st.sillage, 4, sillageLabel(st.sillage), 1.4);
   y = 738;
-  label(ctx, "Best worn", rx, y);
+  label(ctx, "Best worn", rx, y, 1.6);
   const dp = bestDaypart(st.daypart);
-  chips(ctx, rx, y + 16, rw, seasonChips(st), 42, 17);
-  chips(ctx, rx, y + 66, rw, [{ text: "Day", on: dp.day }, { text: "Night", on: dp.night }], 42, 17);
+  chips(ctx, rx, y + 16, rw, seasonChips(st), 42, 17, 1.7);
+  chips(ctx, rx, y + 66, rw, [{ text: "Day", on: dp.day }, { text: "Night", on: dp.night }], 42, 17, 2.0);
   y = 896;
-  label(ctx, "Key notes", rx, y);
+  label(ctx, "Key notes", rx, y, 2.1);
   // first notes of each tier, top → heart → base
   const n = st.notes;
   const tiers = [n.top, n.heart, n.base];
@@ -452,25 +543,48 @@ function drawCombo(ctx: Ctx, s: Extract<Slide, { kind: "combo" }>) {
   const colW = rw / 3, r = 17;
   picks.forEach((raw, i) => {
     const cx = rx + (i % 3) * colW, cy = y + 32 + Math.floor(i / 3) * 46;
-    drawNoteIcon(ctx, raw, cx + r, cy, r, s.noteImages?.[noteSlug(raw)]);
-    fit(ctx, tidy(raw), (px) => `600 ${px}px ${SANS}`, 18, colW - r * 2 - 18, 11);
-    ctx.fillStyle = INK;
-    ctx.textBaseline = "middle";
-    ctx.fillText(tidy(raw), cx + r * 2 + 8, cy + 1);
-    ctx.textBaseline = "alphabetic";
+    pop(ctx, ev(2.2 + i * 0.1, 0.5, outBack), cx + r, cy, () => {
+      drawNoteIcon(ctx, raw, cx + r, cy, r, s.noteImages?.[noteSlug(raw)]);
+      fit(ctx, tidy(raw), (px) => `600 ${px}px ${SANS}`, 18, colW - r * 2 - 18, 11);
+      ctx.fillStyle = INK;
+      ctx.textBaseline = "middle";
+      ctx.fillText(tidy(raw), cx + r * 2 + 8, cy + 1);
+      ctx.textBaseline = "alphabetic";
+    });
   });
 }
 
 // ------------------------------------------------------------------ public
+function draw(ctx: Ctx, s: Slide) {
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  if (s.kind === "hero") drawHero(ctx, s);
+  else if (s.kind === "combo") drawCombo(ctx, s);
+  else drawStats(ctx, s);
+}
+
 export function renderSlide(s: Slide, canvas = document.createElement("canvas")) {
   canvas.width = SIZE; canvas.height = SIZE;
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, SIZE, SIZE);
-  ctx.textBaseline = "alphabetic";
-  if (s.kind === "hero") drawHero(ctx, s);
-  else if (s.kind === "combo") drawCombo(ctx, s);
-  else drawStats(ctx, s);
+  draw(ctx, s);
   return canvas;
+}
+
+/**
+ * Draws a slide `t` seconds into its entrance animation, with its top-left corner at (0, offsetY) of a canvas
+ * `height` px tall (1080 for square video, 1920 for 9:16). The background runs off the top and bottom.
+ */
+export function drawSlideAt(ctx: Ctx, s: Slide, t: number, offsetY = 0, height = SIZE) {
+  A = t;
+  BLEED = { top: offsetY, bottom: height - SIZE - offsetY };
+  ctx.save();
+  ctx.translate(0, offsetY);
+  try { draw(ctx, s); } finally {
+    ctx.restore();
+    A = Infinity;
+    BLEED = { top: 0, bottom: 0 };
+  }
 }
 
 export function toBlob(canvas: HTMLCanvasElement) {

@@ -35,8 +35,9 @@ export function timeline(slides: Slide[]) {
 
 /** Draws the frame at time t (seconds). */
 function frame(ctx: CanvasRenderingContext2D, scenes: Scene[], t: number, h: number) {
-  // in 9:16 the square sits a little above centre, clear of the caption and buttons Instagram lays over the bottom
-  const oy = h === SIZE ? 0 : Math.round((h - SIZE) * 0.45);
+  // in 9:16 the square sits high: just below Instagram's top bar, leaving the bottom (under the caption and buttons
+  // Instagram lays over it) to the arch running off the edge
+  const oy = h === SIZE ? 0 : 200;
   const i = Math.max(0, scenes.findIndex((s) => t < s.end));
   const cur = scenes[i];
   ctx.globalAlpha = 1;

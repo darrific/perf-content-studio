@@ -50,6 +50,6 @@ export interface SetInfo {
 }
 
 export type Slide =
-  | { kind: "hero"; key: string; image?: HTMLImageElement; opaque?: boolean; title: string; brand: string; price?: string; lines?: string[]; tag?: string }
+  | { kind: "hero"; key: string; image?: HTMLImageElement; opaque?: boolean; title: string; brand: string; price?: string; lines?: string[]; tag?: string; swipe?: string }
   | { kind: "stats"; key: string; title: string; brand: string; stats: Stats; noteImages?: Record<string, HTMLImageElement> }
   | { kind: "combo"; key: string; image?: HTMLImageElement; opaque?: boolean; title: string; brand: string; tag?: string; stats: Stats; noteImages?: Record<string, HTMLImageElement> };

@@ -273,6 +273,8 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
   }
   ctx.textAlign = "left";
 
+  if (s.swipe) swipeHint(ctx, s.swipe);
+
   // price badge on the arch's shoulder, inside the grid's safe area
   if (s.price) {
     const r = 136, cx = SAFE_R - r - 12, cy = 302;
@@ -293,6 +295,40 @@ function drawHero(ctx: Ctx, s: Extract<Slide, { kind: "hero" }>) {
       ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     });
   }
+}
+
+/** "Swipe for more  →" in an outlined pill, top right, level with the logo; inside the grid's safe area. */
+function swipeHint(ctx: Ctx, text: string) {
+  const t = text.trim().toUpperCase();
+  if (!t) return;
+  const h = 62, r = 22, gap = 16, padL = 28, padR = 9, cy = 104, maxW = SAFE_R - (SAFE_L + 185);
+  const font = (px: number) => `800 ${px}px ${SANS}`;
+  const spacing = 2.8;
+  let px = 20;
+  ctx.font = font(px);
+  const width = () => [...t].reduce((a, c) => a + ctx.measureText(c).width, 0) + spacing * (t.length - 1);
+  while (px > 11 && padL + width() + gap + r * 2 + padR > maxW) { px--; ctx.font = font(px); }
+  const w = padL + width() + gap + r * 2 + padR, x = SAFE_R - w;
+  // in video: fades in once the slide has settled, then the arrow keeps nudging right
+  const nudge = A === Infinity ? 0 : Math.max(0, Math.sin((A - 2) * Math.PI * 1.4)) * 6 * clamp01(A - 2);
+  fade(ctx, ev(1.9, 0.6), 0, () => {
+    ctx.save();
+    ctx.translate((1 - ev(1.9, 0.6)) * 30, 0);
+    ctx.strokeStyle = CREAM; ctx.lineWidth = 2;
+    roundRect(ctx, x, cy - h / 2, w, h, h / 2); ctx.stroke();
+    ctx.fillStyle = CREAM;
+    ctx.textBaseline = "middle";
+    spaced(ctx, t, x + padL, cy + 1, spacing);
+    ctx.textBaseline = "alphabetic";
+    const ax = x + w - padR - r + nudge;
+    ctx.beginPath(); ctx.arc(ax, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(ax - 9, cy); ctx.lineTo(ax + 8, cy);
+    ctx.moveTo(ax + 1, cy - 7); ctx.lineTo(ax + 8, cy); ctx.lineTo(ax + 1, cy + 7);
+    ctx.stroke();
+    ctx.restore();
+  });
 }
 
 // ------------------------------------------------------------------ shared stat blocks

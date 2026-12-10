@@ -41,10 +41,26 @@ interface NoteLib { has: Set<string>; v: number; refresh: () => void }
 const NoteLibCtx = createContext<NoteLib>({ has: new Set(), v: 0, refresh: () => {} });
 const noteUrl = (slug: string, v: number) => `/api/notes/${slug}?v=${v}`;
 
+/** The "swipe for more" hint on the first slide; remembered on this device. */
+interface Swipe { on: boolean; text: string }
+const SWIPE_KEY = "perf-studio-swipe";
+const loadSwipe = (): Swipe => {
+  try { const v = JSON.parse(localStorage.getItem(SWIPE_KEY) || ""); if (typeof v?.on === "boolean" && typeof v?.text === "string") return v; } catch { /* default */ }
+  return { on: false, text: "Swipe for more" };
+};
+
 export default function Studio({ user, onOut }: { user: string; onOut: () => void }) {
   const [post, setPost] = useState<Post>(initial);
   const postRef = useRef(post);
   postRef.current = post;
+  const [swipe, setSwipeState] = useState<Swipe>(loadSwipe);
+  const swipeRef = useRef(swipe);
+  swipeRef.current = swipe;
+  const setSwipe = (patch: Partial<Swipe>) => setSwipeState((s) => {
+    const next = { ...s, ...patch };
+    try { localStorage.setItem(SWIPE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
 
   const [noteHas, setNoteHas] = useState<Set<string>>(new Set());
   const [noteV, setNoteV] = useState(0);
@@ -156,6 +172,9 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
       for (const s of rest) out.push({ name: p.set.name, slide: { kind: "hero", key: `set-${s.id}`, ...(await pic(s)), title: p.set.name || "The Set", brand: "The set" } });
       for (const [i, x] of items.entries()) await perfumeSlides(x, undefined, `${i + 1} of ${items.length} · ${p.set.name || "the set"}`, p.set.layout === "combined");
     }
+    // the swipe hint goes on the first slide, when there's something to swipe to
+    const sw = swipeRef.current;
+    if (sw.on && sw.text.trim() && out.length > 1 && out[0].slide.kind === "hero") out[0].slide.swipe = sw.text.trim();
     return out;
   };
 
@@ -183,7 +202,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
     if (busyPhotos) return;
     const t = setTimeout(renderAll, 450);
     return () => clearTimeout(t);
-  }, [post.kind, post.single, post.set, busyPhotos, noteV, renderAll]);
+  }, [post.kind, post.single, post.set, busyPhotos, noteV, swipe, renderAll]);
 
   // ---------------------------------------------------------------- export
   const files = () => slides.map((s) => new File([s.blob], s.name, { type: "image/png" }));
@@ -310,6 +329,13 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
             <h2>Slides</h2>
             <span className="muted small">{rendering || busyPhotos ? "Updating…" : `${slides.length} × 1080²`}</span>
           </div>
+          <label className="check">
+            <input type="checkbox" checked={swipe.on} onChange={(e) => setSwipe({ on: e.target.checked })} />
+            <span>"Swipe for more" arrow on the first slide</span>
+          </label>
+          {swipe.on && (
+            <input value={swipe.text} onChange={(e) => setSwipe({ text: e.target.value })} maxLength={32} placeholder="Swipe for more" aria-label="Swipe hint text" />
+          )}
           {!ready && <p className="muted small">Add a {post.kind === "single" ? "perfume" : "set"} name and photos to see the slides.</p>}
           {renderError && <p className="err">{renderError}</p>}
           {slides.length > 0 && (

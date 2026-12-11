@@ -147,3 +147,16 @@ input[type=range] { width: 100%; accent-color: var(--red); }
 /* checkbox row */
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; font-size: 15px; cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--red); flex: none; }
+
+/* video: seconds per slide */
+.timing { display: grid; gap: 6px; }
+.timing-head { display: flex; justify-content: space-between; align-items: center; }
+.timing-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 6px; border-radius: 12px; background: var(--cream-soft); }
+.timing-row img { width: 44px; height: 44px; border-radius: 8px; display: block; }
+.timing-name { display: grid; min-width: 0; font-size: 14px; line-height: 1.25; }
+.timing-name span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.stepper { display: flex; align-items: center; gap: 2px; }
+.stepper button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--white); color: var(--red); font-size: 20px; font-weight: 700; }
+.stepper button:disabled { opacity: .35; }
+.stepper span { min-width: 46px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 15px; }
+.stepper span.changed { color: var(--red); }

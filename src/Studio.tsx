@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { loadImage, prepare, renderSlide, toBlob } from "./render";
-import { FORMATS, makeVideo as encodeVideo, timeline, type VideoFormat } from "./video";
+import { defaultSeconds, FORMATS, makeVideo as encodeVideo, MAX_SECONDS, MIN_SECONDS, timeline, type VideoFormat } from "./video";
 import { captionStats, emptyStats, hasStats, longevityLabel, sillageLabel, SEASONS } from "./stats";
 import { drawNoteIcon, noteSlug } from "./notes";
 import type { Perfume, PhotoKind, SetInfo, Shot, Slide, Stats } from "./types";
@@ -219,12 +219,19 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
   const [video, setVideo] = useState<{ url: string; file: File; duration: number } | null>(null);
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
   const [videoError, setVideoError] = useState("");
+  /** Seconds per slide, where the default was changed; keyed by slide key. */
+  const [seconds, setSecondsState] = useState<Record<string, number>>({});
+  const clearVideo = () => setVideo((v) => { if (v) URL.revokeObjectURL(v.url); return null; });
+  const setSeconds = (key: string, v: number | undefined) => {
+    setSecondsState((m) => { const n = { ...m }; if (v == null) delete n[key]; else n[key] = Math.round(v * 2) / 2; return n; });
+    clearVideo();
+  };
   const makeVideo = async () => {
     setVideoError(""); setVideoProgress(0);
     setVideo((v) => { if (v) URL.revokeObjectURL(v.url); return null; });
     try {
       const list = (await build(postRef.current)).map((x) => x.slide);
-      const r = await encodeVideo(list, videoFormat, setVideoProgress);
+      const r = await encodeVideo(list, videoFormat, setVideoProgress, list.map((x) => seconds[x.key]));
       const p = postRef.current;
       const name = `perf-${videoFormat}-${slug(p.kind === "single" ? p.single.name : p.set.name)}.${r.ext}`;
       setVideo({ url: URL.createObjectURL(r.blob), file: new File([r.blob], name, { type: r.blob.type }), duration: r.duration });
@@ -240,7 +247,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
     }
     const a = document.createElement("a"); a.href = video.url; a.download = video.file.name; a.click();
   };
-  const estLength = Math.round(timeline(slides.map((s) => s.slide)).duration);
+  const estLength = Math.round(timeline(slides.map((s) => s.slide), slides.map((s) => seconds[s.key])).duration * 10) / 10;
 
   // ---------------------------------------------------------------- caption
   const [caption, setCaption] = useState("");
@@ -265,7 +272,7 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
 
   const reset = () => {
     if (!confirm("Start a new post? This clears everything on screen.")) return;
-    setPost(initial()); setCaption(""); setSlides([]);
+    setPost(initial()); setCaption(""); setSlides([]); setSecondsState({});
   };
 
   const ready = post.kind === "single" ? !!post.single.name : !!post.set.name;
@@ -356,14 +363,37 @@ export default function Studio({ user, onOut }: { user: string; onOut: () => voi
         <section className="card">
           <div className="card-head">
             <h2>Video</h2>
-            {slides.length > 0 && <span className="muted small">about {estLength}s</span>}
+            {slides.length > 0 && <span className="muted small">{estLength}s total</span>}
           </div>
           <p className="muted small">The slides animated into one video, to post as a Reel or a video post. Add music in Instagram.</p>
           <div className="seg small-seg" role="radiogroup" aria-label="Video format">
             {(Object.keys(FORMATS) as VideoFormat[]).map((k) => (
-              <button key={k} role="radio" aria-checked={videoFormat === k} className={videoFormat === k ? "on" : ""} onClick={() => { setVideoFormat(k); setVideo((v) => { if (v) URL.revokeObjectURL(v.url); return null; }); }} disabled={videoProgress != null}>{FORMATS[k].label}</button>
+              <button key={k} role="radio" aria-checked={videoFormat === k} className={videoFormat === k ? "on" : ""} onClick={() => { setVideoFormat(k); clearVideo(); }} disabled={videoProgress != null}>{FORMATS[k].label}</button>
             ))}
           </div>
+          {slides.length > 0 && (
+            <div className="timing">
+              <div className="timing-head">
+                <span className="lbl">Seconds per slide</span>
+                {Object.keys(seconds).length > 0 && <button className="link" onClick={() => { setSecondsState({}); clearVideo(); }} disabled={videoProgress != null}>Reset</button>}
+              </div>
+              {slides.map((s, i) => {
+                const v = seconds[s.key] ?? defaultSeconds(s.slide);
+                const kind = s.slide.kind === "stats" ? "Stats" : s.slide.kind === "combo" ? "Photo + stats" : i === 0 ? "Cover" : "Photo";
+                return (
+                  <div key={s.key} className="timing-row">
+                    <img src={s.url} alt="" />
+                    <span className="timing-name"><b>{i + 1}. {kind}</b><span>{s.slide.title}</span></span>
+                    <div className="stepper">
+                      <button onClick={() => setSeconds(s.key, Math.max(MIN_SECONDS, v - 0.5))} disabled={v <= MIN_SECONDS || videoProgress != null} aria-label={`Shorter slide ${i + 1}`}>−</button>
+                      <span className={seconds[s.key] != null ? "changed" : ""}>{v.toFixed(1)}s</span>
+                      <button onClick={() => setSeconds(s.key, Math.min(MAX_SECONDS, v + 0.5))} disabled={v >= MAX_SECONDS || videoProgress != null} aria-label={`Longer slide ${i + 1}`}>+</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {videoProgress != null ? (
             <div className="progress" role="progressbar" aria-valuenow={Math.round(videoProgress * 100)} aria-valuemin={0} aria-valuemax={100}>
               <div style={{ width: `${Math.round(videoProgress * 100)}%` }} /><span>Making video… {Math.round(videoProgress * 100)}%</span>

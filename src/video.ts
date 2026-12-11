@@ -13,24 +13,34 @@ export const FORMATS: Record<VideoFormat, { w: number; h: number; label: string 
 const FPS = 30;
 const FADE = 0.5; // crossfade between slides, seconds
 
-/** How long each slide stays on screen, including its entrance. */
-function sceneLength(s: Slide) {
-  if (s.kind === "hero") return s.price || s.lines?.length ? 3.6 : 2.8;
-  return s.kind === "combo" ? 5.2 : 5.6;
+export const MIN_SECONDS = 1.5, MAX_SECONDS = 15;
+
+/** How long a slide is shown by default, in seconds (the crossfade into the next slide is on top of this). */
+export function defaultSeconds(s: Slide) {
+  if (s.kind === "hero") return s.price || s.lines?.length ? 3 : 2.5;
+  return s.kind === "combo" ? 4.5 : 5;
 }
 
-interface Scene { slide: Slide; start: number; end: number }
+/** How long each kind of slide takes to animate fully in, at normal speed. */
+function entrance(s: Slide) {
+  return s.kind === "hero" ? 2.1 : s.kind === "combo" ? 3.2 : 3.6;
+}
 
-export function timeline(slides: Slide[]) {
+interface Scene { slide: Slide; start: number; end: number; speed: number }
+
+/** Lays the slides end to end. `seconds[i]` overrides slide i's length; a slide too short for its entrance animates faster. */
+export function timeline(slides: Slide[], seconds: (number | undefined)[] = []) {
   const scenes: Scene[] = [];
   let t = 0;
-  for (const slide of slides) {
-    const d = sceneLength(slide);
-    scenes.push({ slide, start: t, end: t + d });
-    t += d - FADE;
-  }
-  const duration = scenes.length ? scenes[scenes.length - 1].end : 0;
-  return { scenes, duration };
+  slides.forEach((slide, i) => {
+    const d = Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, seconds[i] ?? defaultSeconds(slide)));
+    const last = i === slides.length - 1;
+    // leave at least ~0.5 s of stillness before the next slide starts fading in
+    const speed = Math.max(1, entrance(slide) / Math.max(0.6, d - 0.5));
+    scenes.push({ slide, start: t, end: t + d + (last ? 0 : FADE), speed });
+    t += d;
+  });
+  return { scenes, duration: t };
 }
 
 /** Draws the frame at time t (seconds). */
@@ -41,25 +51,25 @@ function frame(ctx: CanvasRenderingContext2D, scenes: Scene[], t: number, h: num
   const i = Math.max(0, scenes.findIndex((s) => t < s.end));
   const cur = scenes[i];
   ctx.globalAlpha = 1;
-  drawSlideAt(ctx, cur.slide, t - cur.start, oy, h);
+  drawSlideAt(ctx, cur.slide, (t - cur.start) * cur.speed, oy, h);
   const next = scenes[i + 1];
   if (next && t >= next.start) {
     ctx.globalAlpha = Math.min(1, (t - next.start) / FADE);
-    drawSlideAt(ctx, next.slide, t - next.start, oy, h);
+    drawSlideAt(ctx, next.slide, (t - next.start) * next.speed, oy, h);
     ctx.globalAlpha = 1;
   }
 }
 
 export interface VideoResult { blob: Blob; ext: "mp4" | "webm"; duration: number }
 
-export async function makeVideo(slides: Slide[], format: VideoFormat, onProgress: (p: number) => void): Promise<VideoResult> {
+export async function makeVideo(slides: Slide[], format: VideoFormat, onProgress: (p: number) => void, seconds: (number | undefined)[] = []): Promise<VideoResult> {
   if (!slides.length) throw new Error("No slides to animate yet.");
   await prepare();
   const { w, h } = FORMATS[format];
   const canvas = document.createElement("canvas");
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext("2d", { alpha: false })!;
-  const { scenes, duration } = timeline(slides);
+  const { scenes, duration } = timeline(slides, seconds);
 
   const mb = await import("mediabunny");
   if (typeof VideoEncoder !== "undefined" && (await mb.canEncodeVideo("avc", { width: w, height: h, bitrate: 10e6 }).catch(() => false))) {
